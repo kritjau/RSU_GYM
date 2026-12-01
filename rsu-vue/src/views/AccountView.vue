@@ -68,6 +68,15 @@ async function sendRequest() {
 
 function logout() { signOut(); router.push('/'); }
 const edit = ref(null);
+
+// one tab at a time so the dashboard isn't one long page; alerts above the tabs stay visible
+const tab = ref('pass');
+const tabs = computed(() => [
+  { k: 'pass', label: 'บัตรและ QR' },
+  { k: 'history', label: 'ประวัติ' },
+  ...(canRequestBooking(user.value) ? [{ k: 'booking', label: 'การจองสอน' }] : []),
+  { k: 'account', label: 'บัญชี' },
+]);
 </script>
 
 <template>
@@ -92,7 +101,10 @@ const edit = ref(null);
           <div v-if="!ins" class="notice"><span>เป็นนักศึกษาหรือบุคลากร RSU? แสดงบัตรนักศึกษา/บุคลากรที่เคาน์เตอร์เพื่อรับสิทธิ์ราคาครึ่งหนึ่ง</span></div>
         </div>
 
-        <div class="acct">
+        <div class="tabs" role="tablist" aria-label="แดชบอร์ด">
+          <button v-for="t in tabs" :id="`tab-${t.k}`" :key="t.k" role="tab" type="button" :aria-selected="tab === t.k" :aria-controls="`pane-${t.k}`" @click="tab = t.k">{{ t.label }}</button>
+        </div>
+        <div id="pane-pass" role="tabpanel" aria-labelledby="tab-pass" :hidden="tab !== 'pass'" class="acct">
           <div class="acct-col">
             <div class="panel">
               <template v-if="st.state === 'none'">
@@ -119,7 +131,6 @@ const edit = ref(null);
                 </template>
               </template>
             </div>
-
             <div class="panel">
               <div class="panel-head"><h2>อัตราค่าบริการ (ชำระเงินสดที่เคาน์เตอร์)</h2><span class="hint">{{ ins ? 'ราคา RSU (ครึ่งหนึ่ง)' : 'ราคาบุคคลภายนอก' }}</span></div>
               <div class="buy">
@@ -136,7 +147,29 @@ const edit = ref(null);
               </div>
               <p class="hint">ศูนย์ฟิตเนสรับชำระด้วยเงินสดที่เคาน์เตอร์เท่านั้น · เจ้าหน้าที่จะบันทึกอัปเดตสถานะและต่ออายุบัตรในระบบให้ทันที</p>
             </div>
-
+          </div>
+          <div class="acct-col">
+            <div class="panel qr-panel">
+              <span class="eyebrow">QR เข้ายิม</span>
+              <div class="qr-box" :class="{ dim: !qrValid }" v-html="qrSvg"></div>
+              <p class="door" :class="door.cls">{{ door.text }}</p>
+              <p class="qr-meta">รหัสใหม่ใน {{ qrLeft }} วินาที · ตัวอย่าง สแกนไม่ได้</p>
+              <p class="hint">ให้เจ้าหน้าที่สแกนตอนเข้าและตอนออก QR เปลี่ยนทุก 30 วินาที ใช้ภาพหน้าจอแทนไม่ได้</p>
+            </div>
+            <div v-if="ins" class="panel">
+              <div class="panel-head"><h2>บัตรสมาชิก RSU</h2><span class="badge in">ราคา RSU 50%</span></div>
+              <dl class="kv">
+                <dt>ชื่อ</dt><dd>{{ user.name }}</dd>
+                <dt>สถานะ</dt><dd>{{ TYPE_TH[user.type] }}</dd>
+                <dt>{{ user.type === 'rsu_student' ? 'รหัสนักศึกษา' : 'รหัสบุคลากร' }}</dt><dd>{{ user.rsuId || '—' }}</dd>
+                <dt>อีเมล</dt><dd>{{ user.email }}</dd>
+              </dl>
+              <p class="hint">แสดงหน้านี้คู่กับบัตรนักศึกษาหรือบัตรบุคลากรตอนชำระเงินสดที่เคาน์เตอร์ เพื่อรับราคา RSU</p>
+            </div>
+          </div>
+        </div>
+        <div id="pane-history" role="tabpanel" aria-labelledby="tab-history" :hidden="tab !== 'history'" class="acct">
+          <div class="acct-col">
             <div class="panel">
               <div class="panel-head"><h2>ประวัติการเข้าใช้</h2><span class="hint">{{ visits.length ? `ล่าสุด ${visits.length} ครั้ง` : '' }}</span></div>
               <div class="stats">
@@ -153,7 +186,8 @@ const edit = ref(null);
                 <p v-else class="empty">ยังไม่มีประวัติการเข้าใช้</p>
               </div>
             </div>
-
+          </div>
+          <div class="acct-col">
             <div class="panel">
               <h2>ประวัติการชำระเงิน</h2>
               <div class="table-scroll" :aria-busy="loading">
@@ -166,28 +200,9 @@ const edit = ref(null);
               </div>
             </div>
           </div>
-
-          <div class="acct-col">
-            <div class="panel qr-panel">
-              <span class="eyebrow">QR เข้ายิม</span>
-              <div class="qr-box" :class="{ dim: !qrValid }" v-html="qrSvg"></div>
-              <p class="door" :class="door.cls">{{ door.text }}</p>
-              <p class="qr-meta">รหัสใหม่ใน {{ qrLeft }} วินาที · ตัวอย่าง สแกนไม่ได้</p>
-              <p class="hint">ให้เจ้าหน้าที่สแกนตอนเข้าและตอนออก QR เปลี่ยนทุก 30 วินาที ใช้ภาพหน้าจอแทนไม่ได้</p>
-            </div>
-
-            <div v-if="ins" class="panel">
-              <div class="panel-head"><h2>บัตรสมาชิก RSU</h2><span class="badge in">ราคา RSU 50%</span></div>
-              <dl class="kv">
-                <dt>ชื่อ</dt><dd>{{ user.name }}</dd>
-                <dt>สถานะ</dt><dd>{{ TYPE_TH[user.type] }}</dd>
-                <dt>{{ user.type === 'rsu_student' ? 'รหัสนักศึกษา' : 'รหัสบุคลากร' }}</dt><dd>{{ user.rsuId || '—' }}</dd>
-                <dt>อีเมล</dt><dd>{{ user.email }}</dd>
-              </dl>
-              <p class="hint">แสดงหน้านี้คู่กับบัตรนักศึกษาหรือบัตรบุคลากรตอนชำระเงินสดที่เคาน์เตอร์ เพื่อรับราคา RSU</p>
-            </div>
-
-            <div v-if="canRequestBooking(user)" class="panel">
+        </div>
+        <div id="pane-booking" role="tabpanel" aria-labelledby="tab-booking" :hidden="tab !== 'booking'" v-if="canRequestBooking(user)" style="max-width:44rem">
+          <div class="panel">
               <template v-if="!prof">
                 <h2>จองพื้นที่สำหรับสอน</h2>
                 <p class="hint">สำหรับอาจารย์ที่ใช้ศูนย์ฟิตเนสสอนรายวิชา ผู้ใช้ทั่วไปไม่ต้องจอง</p>
@@ -209,8 +224,9 @@ const edit = ref(null);
                 <div class="notice warn">เจ้าหน้าที่กำลังตรวจสอบสิทธิ์ จะแจ้งทางอีเมลเมื่ออนุมัติ</div>
               </template>
             </div>
-
-            <div class="panel">
+        </div>
+        <div id="pane-account" role="tabpanel" aria-labelledby="tab-account" :hidden="tab !== 'account'" style="max-width:44rem">
+          <div class="panel">
               <h2>ข้อมูลบัญชี</h2>
               <dl class="kv">
                 <dt>ชื่อ</dt><dd>{{ user.name }}</dd>
@@ -224,7 +240,6 @@ const edit = ref(null);
                 <button class="btn btn-ghost" type="button" @click="logout">ออกจากระบบ</button>
               </div>
             </div>
-          </div>
         </div>
       </div>
     </section>
