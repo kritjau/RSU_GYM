@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { currentUser, isInsider, initials, signOut, TYPE_TH } from '../lib/app.js';
 import { cloud } from '../lib/cloud.js';
@@ -9,9 +9,16 @@ defineProps({ showAuth: Boolean });
 const open = ref(false);
 const route = useRoute();
 const router = useRouter();
-watch(() => route.fullPath, () => { open.value = false; });
+// profile card: hover previews it (mouse); click or tap keeps it open until you click outside, press Esc or tab away
+const card = ref(false), acct = ref(null), pill = ref(null);
+const outside = e => { if (card.value && !acct.value?.contains(e.target)) card.value = false; };
+onMounted(() => document.addEventListener('pointerdown', outside));
+onUnmounted(() => document.removeEventListener('pointerdown', outside));
+function closeCard() { card.value = false; pill.value?.focus(); }
+watch(() => route.fullPath, () => { open.value = false; card.value = false; });
 function logout() { signOut(); router.push('/'); }
 const edit = ref(null);
+function editProfile() { card.value = false; edit.value.open(currentUser.value); }
 const home = hash => ({ path: '/', hash });
 const links = [[home('#center'), 'Fitness Center'], [home('#news'), 'News & Events'], [home('#today'), 'Calendar'], [home('#pricing'), 'Pricing'], [home('#contact'), 'Contact']];
 </script>
@@ -25,17 +32,13 @@ const links = [[home('#center'), 'Fitness Center'], [home('#news'), 'News & Even
       </RouterLink>
       <nav id="menu" class="menu" :class="{ open }" aria-label="Main">
         <RouterLink v-for="[to, label] in links" :key="label" :to="to" @click="open = false">{{ label }}</RouterLink>
-        <!-- with a mouse these live in the profile hover card; touch screens have no hover, so they stay in the menu -->
-        <RouterLink v-if="currentUser" class="menu-acct" to="/dashboard" @click="open = false">Dashboard</RouterLink>
-        <RouterLink v-if="cloud.staff" class="menu-acct" to="/counter" @click="open = false">Staff</RouterLink>
       </nav>
       <div v-if="showAuth" class="auth">
-        <!-- hover card: shows on hover or keyboard focus; on touch screens the pill just opens the dashboard -->
-        <div v-if="currentUser" class="acct-hover" @keydown.esc="$event.target.blur()">
-          <RouterLink class="acct-pill" :class="{ out: !isInsider(currentUser) }" to="/dashboard" :aria-label="`แดชบอร์ดของ ${currentUser.name}`">
+        <div v-if="currentUser" ref="acct" class="acct-hover" @keydown.esc="closeCard" @focusout="e => { if (e.relatedTarget && !acct?.contains(e.relatedTarget)) card = false; }">
+          <button ref="pill" class="acct-pill" :class="{ out: !isInsider(currentUser) }" type="button" :aria-expanded="card" aria-controls="acct-card" :aria-label="`โปรไฟล์ของ ${currentUser.name}`" @click="card = !card">
             <i>{{ initials(currentUser.name) }}</i><span>{{ currentUser.name.split(' ')[0] }}</span>
-          </RouterLink>
-          <div class="acct-card">
+          </button>
+          <div id="acct-card" class="acct-card" :class="{ open: card }">
             <div>
               <div><span class="eyebrow">Profile · โปรไฟล์</span><h2>{{ currentUser.name }}</h2></div>
               <dl class="kv">
@@ -45,7 +48,7 @@ const links = [[home('#center'), 'Fitness Center'], [home('#news'), 'News & Even
                 <dt>โทรศัพท์</dt><dd>{{ currentUser.phone || '—' }}</dd>
               </dl>
               <RouterLink class="btn btn-pink btn-block btn-sm" to="/dashboard">ไปที่แดชบอร์ด</RouterLink>
-              <button class="btn btn-line btn-block btn-sm" type="button" @click="edit.open(currentUser)">แก้ไขโปรไฟล์</button>
+              <button class="btn btn-line btn-block btn-sm" type="button" @click="editProfile">แก้ไขโปรไฟล์</button>
               <RouterLink v-if="cloud.staff" class="btn btn-line btn-block btn-sm" to="/counter">หน้าเจ้าหน้าที่</RouterLink>
               <button class="btn btn-ghost btn-block btn-sm" type="button" @click="logout">ออกจากระบบ</button>
             </div>
