@@ -2,7 +2,8 @@
 import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import { firebaseEnabled } from '../lib/firebase.js';
 import { cloud, watchMembers, setProfessorStatus, watchRoles, setRole, removeRole } from '../lib/cloud.js';
-import { allUsers, saveUser, toast, initials, store } from '../lib/app.js';
+import { allUsers, saveUser, toast, initials, store, baht, FULL_PRICE } from '../lib/app.js';
+import { site, saveSettings, SOCIAL } from '../lib/content.js';
 import StaffNav from '../components/StaffNav.vue';
 
 // Staff-only (route guard + Firestore rules). Demo: open to anyone, works on the browser's demo accounts.
@@ -78,6 +79,24 @@ async function dropRole(r) {
   } catch (e) { toast(e.message); }
 }
 
+/* ---------- prices and social links (admins only) ---------- */
+const sf = reactive({ day: 0, monthly: 0, facebook: '', instagram: '', tiktok: '', line: '', err: '', busy: false });
+watch(() => site.settingsLoaded, on => { if (on) Object.assign(sf, { day: FULL_PRICE.day, monthly: FULL_PRICE.monthly, ...site.social }); }, { immediate: true });
+const okPrice = n => Number.isInteger(n) && n > 0 && n <= 100000 && n % 2 === 0;   // same check as firestore.rules
+async function saveSite() {
+  const day = Number(sf.day), monthly = Number(sf.monthly);
+  if (!okPrice(day) || !okPrice(monthly)) { sf.err = 'ราคาต้องเป็นจำนวนเต็มบาท และเป็นเลขคู่ (ราคา RSU ครึ่งหนึ่งจะได้เป็นจำนวนเต็ม)'; return; }
+  const links = Object.fromEntries(SOCIAL.map(([k]) => [k, sf[k].trim()]));
+  const bad = SOCIAL.find(([k]) => links[k] && !/^https:\/\/\S+$/.test(links[k]));
+  if (bad) { sf.err = `ลิงก์ ${bad[1]} ต้องขึ้นต้นด้วย https://`; return; }
+  sf.busy = true; sf.err = '';
+  try {
+    if (firebaseEnabled) await saveSettings({ day, monthly, ...links });
+    else { Object.assign(FULL_PRICE, { day, monthly }); site.social = links; }
+    toast('บันทึกราคาและลิงก์แล้ว');
+  } catch (e) { sf.err = e.message; } finally { sf.busy = false; }
+}
+
 const busy = ref(null), headings = ref([]);
 async function act(m, key, groupIndex) {
   const a = ACTIONS[key];
@@ -135,6 +154,21 @@ async function act(m, key, groupIndex) {
             </ul>
             <p v-else class="empty">ยังไม่มีผู้ดูแลระบบหรือเจ้าหน้าที่</p>
           </div>
+
+          <form v-if="isAdmin" class="panel" novalidate @submit.prevent="saveSite">
+            <div class="panel-head"><h2>ราคาและลิงก์โซเชียล</h2><span class="hint">ขึ้นหน้าเว็บทันทีหลังบันทึก</span></div>
+            <div class="row2">
+              <div class="field"><label for="s-day">รายวัน ราคาเต็ม (บาท)</label><input id="s-day" v-model.number="sf.day" type="number" min="2" step="2" inputmode="numeric"><span class="hint">คน RSU จ่าย {{ okPrice(Number(sf.day)) ? baht(sf.day / 2) : '—' }}</span></div>
+              <div class="field"><label for="s-mon">รายเดือน ราคาเต็ม (บาท)</label><input id="s-mon" v-model.number="sf.monthly" type="number" min="2" step="2" inputmode="numeric"><span class="hint">คน RSU จ่าย {{ okPrice(Number(sf.monthly)) ? baht(sf.monthly / 2) : '—' }}</span></div>
+            </div>
+            <p class="hint">ราคาใหม่ใช้กับการรับเงินครั้งถัดไป รายการที่บันทึกไปแล้วไม่เปลี่ยน</p>
+            <div class="row2">
+              <div v-for="[k, label] in SOCIAL" :key="k" class="field"><label :for="`s-${k}`">{{ label }}</label><input :id="`s-${k}`" v-model="sf[k]" type="url" placeholder="https://" maxlength="300"></div>
+            </div>
+            <p class="hint">เว้นว่างไว้ถ้ายังไม่มี ลิงก์ที่ว่างจะไม่แสดงที่ท้ายเว็บ</p>
+            <p v-if="sf.err" class="error" role="alert">{{ sf.err }}</p>
+            <button class="btn btn-pink" type="submit" style="justify-self:start" :disabled="sf.busy || !site.settingsLoaded" :aria-busy="sf.busy">{{ sf.busy ? 'กำลังบันทึก…' : 'บันทึกราคาและลิงก์' }}</button>
+          </form>
 
           <div v-for="(g, gi) in GROUPS" v-show="g.status !== 'pending' || byStatus('pending').length" :key="g.status" class="panel">
             <div class="panel-head">

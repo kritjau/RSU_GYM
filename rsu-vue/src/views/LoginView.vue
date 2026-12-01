@@ -2,7 +2,7 @@
 import { ref, reactive, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { allUsers, saveUser, signIn, isInsider, detectType, initials, baht, toast, FULL_PRICE } from '../lib/app.js';
-import { firebaseEnabled, googleSignIn } from '../lib/firebase.js';
+import { firebaseEnabled, googleSignIn, googleSignOut } from '../lib/firebase.js';
 import { cloud, createProfile, profileFor } from '../lib/cloud.js';
 
 const router = useRouter();
@@ -64,8 +64,9 @@ const canAskBooking = computed(() => detect.value === 'in' && su.type === 'rsu_s
 const verify = ref(null), verifyEmail = ref(''), verifyIns = ref(false);
 const suBusy = ref(false);
 
-// Signed in with Google earlier but never finished sign-up (e.g. reloaded): pick up where they left off.
-if (firebaseEnabled && cloud.user && !cloud.profile) afterGoogle(cloud.user.email, cloud.user.name || cloud.user.email.split('@')[0], true);
+// Signed in with Google earlier but never finished sign-up (reloaded, or closed and came back): start over.
+// The privacy policy opens in its own tab and never loads this page, so reading it doesn't reset the form.
+if (firebaseEnabled && cloud.user && !cloud.profile) googleSignOut().catch(() => {});
 
 async function signup() {
   const fail = m => { su.err = m; };
@@ -182,7 +183,7 @@ async function signup() {
                   <p class="hint">จองได้ทันทีหลังสมัคร ใช้ได้กับบัญชีบุคลากร RSU เท่านั้น</p>
                 </fieldset>
               </template>
-              <label class="check"><input v-model="su.consent" type="checkbox" required><span>ยอมรับ<RouterLink :to="{ path: '/', hash: '#contact' }">นโยบายความเป็นส่วนตัว (PDPA)</RouterLink> รวมถึงการบันทึกเวลาเข้า–ออกยิม</span></label>
+              <label class="check"><input v-model="su.consent" type="checkbox" required><span>ยอมรับ<RouterLink to="/privacy" target="_blank" rel="noopener">นโยบายความเป็นส่วนตัว (PDPA)</RouterLink> รวมถึงการบันทึกเวลาเข้า–ออกยิม</span></label>
               <p v-if="su.err" class="error" role="alert">{{ su.err }}</p>
               <button class="btn btn-pink btn-block" type="submit" :disabled="suBusy" :aria-busy="suBusy">{{ suBusy ? 'กำลังบันทึก…' : 'สมัครสมาชิก' }}</button>
             </form>

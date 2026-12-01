@@ -1,6 +1,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
+import MemberEditDialog from '../components/MemberEditDialog.vue';
 import { firebaseEnabled } from '../lib/firebase.js';
 import { cloud, cloudState, requestProfessorAccess } from '../lib/cloud.js';
 import { currentUser, signOut, saveUser, getState, isInsider, canRequestBooking, isProfessor, passStatus, fmtLeft, CLOSE_MIN, price, baht, fmtDate, hhmm, daysBetween, bkkNow, fakeQR, toast, TYPE_LABEL, TYPE_TH } from '../lib/app.js';
@@ -66,6 +67,7 @@ async function sendRequest() {
 }
 
 function logout() { signOut(); router.push('/'); }
+const edit = ref(null);
 </script>
 
 <template>
@@ -211,16 +213,23 @@ function logout() { signOut(); router.push('/'); }
             <div class="panel">
               <h2>ข้อมูลบัญชี</h2>
               <dl class="kv">
+                <dt>ชื่อ</dt><dd>{{ user.name }}</dd>
+                <dt>เบอร์โทร</dt><dd>{{ user.phone || '—' }}</dd>
                 <dt>อีเมล</dt><dd>{{ user.email }}</dd>
                 <dt>ประเภท</dt><dd>{{ TYPE_TH[user.type] }}</dd>
                 <dt>ยืนยันโดย</dt><dd>{{ user.via === 'google' ? 'Google' : 'ลิงก์ในอีเมล' }}</dd>
               </dl>
-              <button class="btn btn-ghost" type="button" @click="logout">ออกจากระบบ</button>
+              <div class="row">
+                <button class="btn btn-line" type="button" @click="edit.open(user)">แก้ไขข้อมูล</button>
+                <button class="btn btn-ghost" type="button" @click="logout">ออกจากระบบ</button>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
+
+    <MemberEditDialog ref="edit" />
 
     <dialog ref="req" aria-labelledby="req-title">
       <form class="dlg" novalidate @submit.prevent="sendRequest">

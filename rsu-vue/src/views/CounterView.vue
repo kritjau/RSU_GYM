@@ -1,21 +1,22 @@
 <script setup>
-import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import { firebaseEnabled } from '../lib/firebase.js';
-import { watchMembers, watchPaymentsOn, recordPayment, undoPayment } from '../lib/cloud.js';
+import { watchMembers, watchPayments, recordPayment, undoPayment } from '../lib/cloud.js';
+import { site } from '../lib/content.js';
 import StaffNav from '../components/StaffNav.vue';
-import { allUsers, getState, saveState, passStatus, passAfterPayment, price, isInsider, initials, baht, fmtDate, bkkNow, toast, TYPE_TH } from '../lib/app.js';
+import { allUsers, getState, saveState, passStatus, passAfterPayment, price, isInsider, initials, baht, fmtDate, bkkNow, toast, csvRow, download, TYPE_TH } from '../lib/app.js';
 
 // Demo: no staff login. With Firebase the route is staff-only (uids in /staff) and the rules enforce it too.
 const today = bkkNow().date;
 // With Firebase: live member list and today's payments from Firestore.
 const cloudMembers = ref(null), cloudPays = ref([]), loadErr = ref(''), busy = ref(false);
 const stops = [];
+const err = m => { loadErr.value = m; };
 onMounted(async () => {
   if (!firebaseEnabled) return;
-  const err = m => { loadErr.value = m; };
-  stops.push(await watchMembers(list => { cloudMembers.value = list; }, err), await watchPaymentsOn(today, list => { cloudPays.value = list; }, err));
+  stops.push(await watchMembers(list => { cloudMembers.value = list; }, err), await watchPayments(today, today, list => { cloudPays.value = list; }, err));
 });
-onUnmounted(() => stops.forEach(stop => stop()));
+onUnmounted(() => { stops.forEach(stop => stop()); stopMonth?.(); });
 const loadingMembers = computed(() => firebaseEnabled && !cloudMembers.value);
 const version = ref(0);                     // bumped after every write so the lists re-read storage
 const KIND_TH = { day: 'รายวัน', monthly: 'รายเดือน' };
@@ -47,6 +48,7 @@ const last = ref(null);                     // the payment just recorded, for un
 async function record() {
   const m = member.value, o = chosen.value;
   if (!m || !o || o.blocked || busy.value) return;
+  if (!site.settingsLoaded) { toast('กำลังโหลดราคาล่าสุด ลองอีกครั้ง'); return; }
   const payment = { date: today, type: o.k, amount: o.amount, method: 'เงินสด', channel: 'เคาน์เตอร์' };
   if (firebaseEnabled) {
     // payment row and the member's new pass are written together
@@ -83,6 +85,25 @@ async function undo() {
 const todays = computed(() => firebaseEnabled ? cloudPays.value : (version.value, users.value.flatMap(u =>
   getState(u).payments.filter(p => p.date === today && p.channel === 'เคาน์เตอร์').map(p => ({ ...p, name: u.name, email: u.email })))));
 const todayTotal = computed(() => todays.value.reduce((a, p) => a + p.amount, 0));
+/* payment history by month, with CSV export for accounting */
+const month = ref(today.slice(0, 7)), cloudMonth = ref(null);
+let stopMonth = null;
+watch(month, async ym => {
+  if (!/^\d{4}-\d{2}$/.test(ym)) { month.value = today.slice(0, 7); return; }   // the month box was cleared
+  if (!firebaseEnabled) return;
+  stopMonth?.(); stopMonth = null; cloudMonth.value = null;
+  const stop = await watchPayments(ym + '-01', ym + '-31', list => { if (month.value === ym) cloudMonth.value = list; }, err);
+  if (month.value === ym) stopMonth = stop; else stop();   // the month changed while connecting
+}, { immediate: true });
+const monthLoading = computed(() => firebaseEnabled && !cloudMonth.value);
+const monthPays = computed(() => firebaseEnabled ? cloudMonth.value ?? [] : (version.value, users.value.flatMap(u =>
+  getState(u).payments.filter(p => p.date.startsWith(month.value)).map(p => ({ ...p, name: u.name, email: u.email }))).sort((a, b) => b.date.localeCompare(a.date))));
+const sum = list => list.reduce((a, p) => a + p.amount, 0);
+const monthTotals = computed(() => ({ all: sum(monthPays.value), day: sum(monthPays.value.filter(p => p.type === 'day')), monthly: sum(monthPays.value.filter(p => p.type === 'monthly')) }));
+function exportCsv() {
+  const lines = [['วันที่', 'สมาชิก', 'รายการ', 'จำนวน (บาท)', 'ช่องทาง'], ...monthPays.value.map(p => [p.date, p.name, KIND_TH[p.type], p.amount, `${p.method} · ${p.channel}`])];
+  download(`rsu-fitness-payments-${month.value}.csv`, '\ufeff' + lines.map(csvRow).join('\r\n'));   // BOM so Excel shows Thai
+}
 const passText = p => p.type === 'day' ? `รายวัน · ${fmtDate(p.from, { weekday: 'short', day: 'numeric', month: 'short' })}` : `รายเดือน · ${fmtDate(p.from)} – ${fmtDate(p.until)}`;
 </script>
 
@@ -167,6 +188,30 @@ const passText = p => p.type === 'day' ? `รายวัน · ${fmtDate(p.from
               </table>
               <p v-else class="empty">ยังไม่มีการรับเงินวันนี้</p>
             </div>
+          </div>
+        </div>
+      </div>
+      <div class="wrap" style="margin-top:1.5rem">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>ประวัติรับเงิน</h2>
+            <div class="row">
+              <div class="field"><input id="c-month" v-model="month" type="month" aria-label="เดือน" :max="today.slice(0, 7)"></div>
+              <button class="btn btn-line btn-sm" type="button" :disabled="!monthPays.length" @click="exportCsv">ดาวน์โหลด CSV</button>
+            </div>
+          </div>
+          <div class="stats">
+            <div class="stat"><small>รวมทั้งเดือน · {{ monthPays.length }} รายการ</small><b>{{ baht(monthTotals.all) }}</b></div>
+            <div class="stat"><small>รายวัน</small><b>{{ baht(monthTotals.day) }}</b></div>
+            <div class="stat"><small>รายเดือน</small><b>{{ baht(monthTotals.monthly) }}</b></div>
+          </div>
+          <div class="table-scroll" :aria-busy="monthLoading">
+            <p v-if="monthLoading" class="empty" role="status">กำลังโหลด…</p>
+            <table v-else-if="monthPays.length" class="list">
+              <thead><tr><th scope="col">วันที่</th><th scope="col">สมาชิก</th><th scope="col">รายการ</th><th scope="col" class="r">จำนวน</th></tr></thead>
+              <tbody><tr v-for="(p, i) in monthPays" :key="p.id ?? p.email + i"><td>{{ fmtDate(p.date, { weekday: 'short', day: 'numeric', month: 'short' }) }}</td><td>{{ p.name }}</td><td>{{ KIND_TH[p.type] }}</td><td class="r">{{ baht(p.amount) }}</td></tr></tbody>
+            </table>
+            <p v-else class="empty">ไม่มีรายการในเดือนนี้</p>
           </div>
         </div>
       </div>

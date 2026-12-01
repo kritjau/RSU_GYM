@@ -2,10 +2,8 @@
 import { ref, reactive, computed, nextTick, watch, onUnmounted } from 'vue';
 import { firebaseEnabled } from '../lib/firebase.js';
 import { cloudState, watchSlots, book as cloudBook, cancelBooking, SLOT_CAPACITY as CAPACITY } from '../lib/cloud.js';
-import { currentUser, isProfessor, OPEN_MIN, CLOSE_MIN, getState, saveState, bkkNow, addDays, isOpenDay, weekStart, fmtDate, toUTC, hhmm, hash, toast } from '../lib/app.js';
+import { currentUser, isProfessor, SLOT_LEN, SLOT_STARTS, getState, saveState, bkkNow, addDays, isOpenDay, weekStart, fmtDate, toUTC, hhmm, hash, toast } from '../lib/app.js';
 
-const SLOT_LEN = 120;
-const SLOT_STARTS = Array.from({ length: Math.floor((CLOSE_MIN - OPEN_MIN) / SLOT_LEN) }, (_, i) => OPEN_MIN + i * SLOT_LEN);   // 12:00, 14:00, 16:00, 18:00
 const WINDOW_DAYS = 14, WEEKLY_LIMIT_H = 6;            // admin settings (Q-01, Q-03 defaults)
 
 const user = currentUser.value;                        // route guard guarantees a signed-in user

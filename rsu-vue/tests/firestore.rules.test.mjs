@@ -70,6 +70,11 @@ test('unverified email cannot create a profile', () => assertFails(setDoc(doc(as
 test('cannot create someone else\'s profile', () => assertFails(setDoc(doc(as('new1', 'new@gmail.com'), 'members', 'zzz'), profile('new@gmail.com'))));
 test('member edits own name', () => assertSucceeds(updateDoc(doc(member(), 'members', 'out1'), { name: 'มาลี' })));
 test('member cannot set own pass', () => assertFails(updateDoc(doc(member(), 'members', 'out1'), { pass: { type: 'monthly', from: '2026-12-01', until: '2027-12-01' } })));
+test('RSU member edits own id and phone', () => assertSucceeds(updateDoc(doc(as('stu1', 'stu@rsu.ac.th'), 'members', 'stu1'), { rsuId: '6509999', phone: '0812345678' })));
+test('RSU member cannot blank own id', () => assertFails(updateDoc(doc(as('stu1', 'stu@rsu.ac.th'), 'members', 'stu1'), { rsuId: '' })));
+test('outsider cannot add an RSU id', () => assertFails(updateDoc(doc(member(), 'members', 'out1'), { rsuId: '123' })));
+test('staff edit a member', () => assertSucceeds(updateDoc(doc(staff(), 'members', 'stu1'), { name: 'แก้โดยเจ้าหน้าที่', rsuId: '650', phone: '02' })));
+test('member cannot edit someone else', () => assertFails(updateDoc(doc(member(), 'members', 'stu1'), { name: 'x' })));
 test('member cannot change own type', () => assertFails(updateDoc(doc(member(), 'members', 'out1'), { type: 'rsu_student' })));
 test('member cannot read another member', () => assertFails(getDoc(doc(member(), 'members', 'stu1'))));
 test('staff reads any member', () => assertSucceeds(getDoc(doc(staff(), 'members', 'stu1'))));
@@ -208,3 +213,51 @@ test('professor reads own (even missing) booking id, not someone else\'s', async
   await assertFails(getDocs(collection(profDb(), 'bookings')));
 });
 test('signed-out visitors read nothing', () => assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'slots', SLOT))));
+
+/* ---------- public content ---------- */
+const anon = () => env.unauthenticatedContext().firestore();
+const site = { day: 60, monthly: 600, facebook: 'https://facebook.com/rsu', line: '' };
+const post = { kind: 'news', tag: 'Closure', title: 'ปิดปรับปรุง', date: '2026-12-01', body: 'รายละเอียด' };
+const zone = { order: 1, title: 'Free Weights', summary: 'ดัมเบล', items: 'ดัมเบล\nบาร์เบล' };
+test('anyone reads site content', async () => {
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'settings', 'site'), site));
+  await assertSucceeds(getDoc(doc(anon(), 'settings', 'site')));
+  await assertSucceeds(getDocs(collection(anon(), 'posts')));
+  await assertSucceeds(getDocs(collection(anon(), 'zones')));
+});
+test('admin sets prices and links', () => assertSucceeds(setDoc(doc(admin(), 'settings', 'site'), site)));
+test('staff cannot set prices', () => assertFails(setDoc(doc(staff(), 'settings', 'site'), site)));
+test('price must be even and a whole number', async () => {
+  await assertFails(setDoc(doc(admin(), 'settings', 'site'), { ...site, day: 61 }));
+  await assertFails(setDoc(doc(admin(), 'settings', 'site'), { ...site, monthly: 600.5 }));
+  await assertFails(setDoc(doc(admin(), 'settings', 'site'), { ...site, day: 0 }));
+});
+test('social links must be https', () => assertFails(setDoc(doc(admin(), 'settings', 'site'), { ...site, facebook: 'javascript:alert(1)' })));
+test('only the site settings doc', () => assertFails(setDoc(doc(admin(), 'settings', 'other'), site)));
+test('staff post news and events, edit and delete', async () => {
+  await assertSucceeds(setDoc(doc(staff(), 'posts', 'p1'), post));
+  await assertSucceeds(setDoc(doc(staff(), 'posts', 'p2'), { kind: 'event', title: 'Open day', date: '2026-12-19', time: '09:00–15:00' }));
+  await assertSucceeds(updateDoc(doc(staff(), 'posts', 'p1'), { title: 'แก้แล้ว' }));
+  await assertSucceeds(deleteDoc(doc(staff(), 'posts', 'p1')));
+});
+test('members and visitors cannot post', async () => {
+  await assertFails(setDoc(doc(member(), 'posts', 'p1'), post));
+  await assertFails(setDoc(doc(anon(), 'posts', 'p1'), post));
+  await assertFails(setDoc(doc(member(), 'zones', 'z1'), zone));
+});
+test('post fields are checked', async () => {
+  await assertFails(setDoc(doc(staff(), 'posts', 'p1'), { ...post, kind: 'ad' }));
+  await assertFails(setDoc(doc(staff(), 'posts', 'p1'), { ...post, date: 'tomorrow' }));
+  await assertFails(setDoc(doc(staff(), 'posts', 'p1'), { ...post, title: '' }));
+  await assertFails(setDoc(doc(staff(), 'posts', 'p1'), { ...post, html: '<script>' }));
+});
+test('staff manage equipment zones', async () => {
+  await assertSucceeds(setDoc(doc(staff(), 'zones', 'z1'), zone));
+  await assertFails(setDoc(doc(staff(), 'zones', 'z2'), { ...zone, order: '1' }));
+  await assertSucceeds(deleteDoc(doc(staff(), 'zones', 'z1')));
+});
+test('staff list payments by date range and bookings by day', async () => {
+  await assertSucceeds(getDocs(query(collection(staff(), 'payments'), where('date', '>=', '2026-12-01'), where('date', '<=', '2026-12-31'))));
+  await assertSucceeds(getDocs(query(collection(staff(), 'bookings'), where('date', '==', '2026-12-08'))));
+  await assertFails(getDocs(query(collection(member(), 'bookings'), where('date', '==', '2026-12-08'))));
+});

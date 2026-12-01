@@ -8,9 +8,8 @@ defineProps({ showAuth: Boolean });
 const open = ref(false);
 const route = useRoute();
 const router = useRouter();
-const profile = ref(null);
-watch(() => route.fullPath, () => { open.value = false; profile.value?.close(); });
-function logout() { profile.value.close(); signOut(); router.push('/'); }
+watch(() => route.fullPath, () => { open.value = false; });
+function logout() { signOut(); router.push('/'); }
 const home = hash => ({ path: '/', hash });
 const links = [[home('#center'), 'Fitness Center'], [home('#news'), 'News & Events'], ['/calendar', 'Calendar'], [home('#pricing'), 'Pricing'], [home('#contact'), 'Contact']];
 </script>
@@ -28,26 +27,28 @@ const links = [[home('#center'), 'Fitness Center'], [home('#news'), 'News & Even
         <RouterLink v-if="cloud.staff" to="/counter" @click="open = false">Staff</RouterLink>
       </nav>
       <div v-if="showAuth" class="auth">
-        <button v-if="currentUser" class="acct-pill" :class="{ out: !isInsider(currentUser) }" type="button" aria-haspopup="dialog" :aria-label="`โปรไฟล์ของ ${currentUser.name}`" @click="profile.showModal()">
-          <i>{{ initials(currentUser.name) }}</i><span>{{ currentUser.name.split(' ')[0] }}</span>
-        </button>
+        <!-- hover card: shows on hover or keyboard focus; on touch screens the pill just opens the dashboard -->
+        <div v-if="currentUser" class="acct-hover" @keydown.esc="$event.target.blur()">
+          <RouterLink class="acct-pill" :class="{ out: !isInsider(currentUser) }" to="/dashboard" :aria-label="`แดชบอร์ดของ ${currentUser.name}`">
+            <i>{{ initials(currentUser.name) }}</i><span>{{ currentUser.name.split(' ')[0] }}</span>
+          </RouterLink>
+          <div class="acct-card">
+            <div>
+              <div><span class="eyebrow">Profile · โปรไฟล์</span><h2>{{ currentUser.name }}</h2></div>
+              <dl class="kv">
+                <dt>ประเภท</dt><dd>{{ TYPE_TH[currentUser.type] }}</dd>
+                <template v-if="isInsider(currentUser)"><dt>{{ currentUser.type === 'rsu_student' ? 'รหัสนักศึกษา' : 'รหัสบุคลากร' }}</dt><dd>{{ currentUser.rsuId || '—' }}</dd></template>
+                <dt>อีเมล</dt><dd>{{ currentUser.email }}</dd>
+                <dt>โทรศัพท์</dt><dd>{{ currentUser.phone || '—' }}</dd>
+              </dl>
+              <RouterLink class="btn btn-pink btn-block btn-sm" to="/dashboard">ไปที่แดชบอร์ด</RouterLink>
+              <button class="btn btn-ghost btn-block btn-sm" type="button" @click="logout">ออกจากระบบ</button>
+            </div>
+          </div>
+        </div>
         <RouterLink v-else class="btn btn-pink btn-sm" to="/login">เข้าสู่ระบบ</RouterLink>
       </div>
       <button id="burger" class="burger" type="button" :aria-expanded="open" aria-controls="menu" @click="open = !open">{{ open ? 'Close' : 'Menu' }}</button>
     </div>
-    <dialog v-if="currentUser" ref="profile" aria-labelledby="pf-title" style="border-top:0.375rem solid var(--pink)">
-      <div class="dlg">
-        <div><span class="eyebrow">Profile · โปรไฟล์</span><h2 id="pf-title">{{ currentUser.name }}</h2></div>
-        <dl class="kv">
-          <dt>ประเภท</dt><dd>{{ TYPE_TH[currentUser.type] }}</dd>
-          <template v-if="isInsider(currentUser)"><dt>{{ currentUser.type === 'rsu_student' ? 'รหัสนักศึกษา' : 'รหัสบุคลากร' }}</dt><dd>{{ currentUser.rsuId || '—' }}</dd></template>
-          <dt>อีเมล</dt><dd>{{ currentUser.email }}</dd>
-          <dt>โทรศัพท์</dt><dd>{{ currentUser.phone || '—' }}</dd>
-        </dl>
-        <RouterLink class="btn btn-pink btn-block" to="/dashboard" @click="profile.close()">ไปที่แดชบอร์ด</RouterLink>
-        <button class="btn btn-ghost btn-block" type="button" @click="logout">ออกจากระบบ</button>
-        <button class="btn btn-ghost btn-block" type="button" @click="profile.close()">ปิด</button>
-      </div>
-    </dialog>
   </header>
 </template>

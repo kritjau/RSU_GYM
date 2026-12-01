@@ -60,14 +60,48 @@ service cloud.firestore {
         && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time)
         && request.resource.data.pass == null
         && validBookerRequest(request.resource.data.booker, request.resource.data.type);
-      // Members edit their name and phone, and may turn on professor access once. Staff can change anything (passes, suspensions).
+      // Members edit their name, phone and RSU id, and may turn on professor access once. Staff can change anything (passes, suspensions).
       allow update: if isStaff() || (signedIn() && me() == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'booker'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'rsuId', 'booker'])
         && text(request.resource.data.name, 100)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['rsuId'])
+            || resource.data.type in ['rsu_student', 'rsu_staff'] && text(request.resource.data.rsuId, 20))
         && (!('phone' in request.resource.data) || request.resource.data.phone is string && request.resource.data.phone.size() <= 30)
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['booker'])
             || resource.data.booker == null && validBookerRequest(request.resource.data.booker, resource.data.type)));
       allow delete: if false;
+    }
+
+    // ---------- Public site content: anyone can read, staff edit (prices and social links: admins) ----------
+    function optText(d, k, max) { return !(k in d) || d[k] is string && d[k].size() <= max; }
+    function link(d, k) { return !(k in d) || d[k] == '' || d[k] is string && d[k].size() <= 300 && d[k].matches('https://.+'); }
+    function price(v) { return v is int && v > 0 && v <= 100000 && v % 2 == 0; }   // even, so the RSU half is whole baht
+
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isAdmin() && id == 'site'
+        && request.resource.data.keys().hasOnly(['day', 'monthly', 'facebook', 'instagram', 'tiktok', 'line'])
+        && price(request.resource.data.day) && price(request.resource.data.monthly)
+        && link(request.resource.data, 'facebook') && link(request.resource.data, 'instagram')
+        && link(request.resource.data, 'tiktok') && link(request.resource.data, 'line');
+    }
+    match /posts/{id} {
+      allow read: if true;
+      allow create, update: if isStaff()
+        && request.resource.data.keys().hasOnly(['kind', 'tag', 'title', 'date', 'time', 'body'])
+        && request.resource.data.kind in ['news', 'event']
+        && text(request.resource.data.title, 150)
+        && request.resource.data.date is string && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && optText(request.resource.data, 'tag', 40) && optText(request.resource.data, 'time', 100) && optText(request.resource.data, 'body', 5000);
+      allow delete: if isStaff();
+    }
+    match /zones/{id} {
+      allow read: if true;
+      allow create, update: if isStaff()
+        && request.resource.data.keys().hasOnly(['order', 'title', 'summary', 'items'])
+        && request.resource.data.order is int
+        && text(request.resource.data.title, 80) && optText(request.resource.data, 'summary', 300) && optText(request.resource.data, 'items', 3000);
+      allow delete: if isStaff();
     }
 
     // Cash taken at the counter. Recorded and undone by staff only.

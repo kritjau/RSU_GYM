@@ -1,16 +1,14 @@
 <script setup>
+import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
-import { bkkNow, gymStatus, HOURS } from '../lib/app.js';
+import { bkkNow, gymStatus, baht, HOURS, FULL_PRICE } from '../lib/app.js';
+import { site, enDate, latestNews, upcomingEvents } from '../lib/content.js';
 
 const now = bkkNow();
 const status = gymStatus(now.date, now.mins);
-// shortcut: events are hard-coded and hidden once past; replace with posts from the admin/CMS.
-const events = [
-  { date: '2026-12-05', mon: 'Dec', title: 'Equipment Orientation สำหรับมือใหม่', meta: '13:00–16:00 · Weight Zone' },
-  { date: '2026-12-12', mon: 'Dec', title: 'Inter-Faculty Fitness Challenge', meta: '10:00–17:00 · ศูนย์ฟิตเนส และลานกีฬา' },
-  { date: '2026-12-19', mon: 'Dec', title: 'RSU Open Gym Day', meta: '09:00–15:00 · ศูนย์ฟิตเนส ชั้น 1' },
-];
-const upcoming = events.filter(e => e.date >= now.date);
+const zones = computed(() => [...(site.zones ?? [])].sort((a, b) => a.order - b.order));
+const news = computed(() => latestNews().slice(0, 3));
+const upcoming = computed(() => upcomingEvents(now.date).slice(0, 5));
 </script>
 
 <template>
@@ -48,12 +46,7 @@ const upcoming = events.filter(e => e.date >= now.date);
           </div>
         </div>
         <div class="zones">
-          <a class="card" href="#center"><div class="ph" data-label="Photo: free weights"></div><h3>Free Weights</h3><p>ดัมเบล 2–40 กก. บาร์เบล แผ่นน้ำหนัก และม้านั่งปรับระดับ</p><span class="more">See list</span></a>
-          <a class="card" href="#center"><div class="ph" data-label="Photo: racks"></div><h3>Racks &amp; Platforms</h3><p>Power rack 4 ตัว Smith machine และแพลตฟอร์มเดดลิฟต์</p><span class="more">See list</span></a>
-          <a class="card" href="#center"><div class="ph" data-label="Photo: machines"></div><h3>Weight Machines</h3><p>เครื่องเวท 12 สถานี ครบทุกกล้ามเนื้อ อก หลัง ขา ไหล่ แขน</p><span class="more">See list</span></a>
-          <a class="card" href="#center"><div class="ph" data-label="Photo: cardio"></div><h3>Cardio Machines</h3><p>ลู่วิ่ง จักรยาน เครื่องเดินวงรี และเครื่องกรรเชียงบก รวม 20 เครื่อง</p><span class="more">See list</span></a>
-          <a class="card" href="#center"><div class="ph" data-label="Photo: cable"></div><h3>Cable &amp; Functional</h3><p>Cable crossover, kettlebell, TRX และลูกบอลน้ำหนัก</p><span class="more">See list</span></a>
-          <a class="card" href="#center"><div class="ph" data-label="Photo: stretching"></div><h3>Stretching Area</h3><p>เสื่อ โฟมโรลเลอร์ และยางยืด สำหรับวอร์มอัพและคูลดาวน์</p><span class="more">See list</span></a>
+          <RouterLink v-for="z in zones" :key="z.id" class="card" :to="{ path: '/equipment', hash: `#z-${z.id}` }"><div class="ph" :data-label="`Photo: ${z.title}`"></div><h3>{{ z.title }}</h3><p>{{ z.summary }}</p><span class="more">See list</span></RouterLink>
         </div>
       </div>
     </section>
@@ -89,13 +82,12 @@ const upcoming = events.filter(e => e.date >= now.date);
             <span class="eyebrow">News &amp; Events</span>
             <h2>Latest news</h2>
           </div>
-          <a class="link" href="#news">All news</a>
+          <RouterLink class="link" to="/news">All news</RouterLink>
         </div>
         <div class="news">
-          <a class="card" href="#news"><div class="ph" data-label="Photo"></div><span class="chip">Announcement</span><h3>ปิดปรับปรุงโซนคาร์ดิโอ 1–3 ธ.ค.</h3><p class="meta">18 Nov 2026</p></a>
-          <a class="card" href="#news"><div class="ph" data-label="Photo"></div><span class="chip">Closure</span><h3>เวลาเปิด-ปิดช่วงวันหยุดปีใหม่</h3><p class="meta">15 Nov 2026</p></a>
-          <a class="card" href="#news"><div class="ph" data-label="Photo"></div><span class="chip">Health tips</span><h3>เริ่มเวทครั้งแรก ควรเล่นท่าไหนก่อน</h3><p class="meta">10 Nov 2026</p></a>
+          <RouterLink v-for="n in news" :key="n.id" class="card" :to="`/news/${n.id}`"><div class="ph" data-label="Photo"></div><span class="chip">{{ n.tag || 'News' }}</span><h3>{{ n.title }}</h3><p class="meta">{{ enDate(n.date) }}</p></RouterLink>
         </div>
+        <p v-if="site.posts && !news.length" class="empty">ยังไม่มีข่าว</p>
   
         <div class="head" style="margin-top:4.5rem">
           <div>
@@ -105,8 +97,8 @@ const upcoming = events.filter(e => e.date >= now.date);
           <RouterLink class="link" to="/calendar">View calendar</RouterLink>
         </div>
         <div class="events">
-          <a v-for="e in upcoming" :key="e.date" class="event" href="#news"><div class="date"><b>{{ e.date.slice(8) }}</b><span>{{ e.mon }}</span></div><div><h3>{{ e.title }}</h3><p class="meta">{{ e.meta }}</p></div><span class="link">Details</span></a>
-          <p v-if="!upcoming.length" class="empty">ยังไม่มีกิจกรรมที่จะถึง</p>
+          <RouterLink v-for="e in upcoming" :key="e.id" class="event" :to="`/news/${e.id}`"><div class="date"><b>{{ e.date.slice(8) }}</b><span>{{ enDate(e.date, { month: 'short' }) }}</span></div><div><h3>{{ e.title }}</h3><p class="meta">{{ e.time }}</p></div><span class="link">Details</span></RouterLink>
+          <p v-if="site.posts && !upcoming.length" class="empty">ยังไม่มีกิจกรรมที่จะถึง</p>
         </div>
       </div>
     </section>
@@ -125,8 +117,8 @@ const upcoming = events.filter(e => e.date >= now.date);
             <div><span class="eyebrow">Day pass</span><h3>รายวัน</h3></div>
             <p>ใช้ได้ทุกโซนตลอดวัน จนถึงเวลาปิด ชำระเงินสดที่เคาน์เตอร์</p>
             <div class="prices">
-              <div class="rsu"><small>RSU (เงินสด)</small><b>฿30<sub> /วัน</sub></b></div>
-              <div><small>บุคคลภายนอก</small><b>฿60<sub> /วัน</sub></b></div>
+              <div class="rsu"><small>RSU (เงินสด)</small><b>{{ baht(FULL_PRICE.day / 2) }}<sub> /วัน</sub></b></div>
+              <div><small>บุคคลภายนอก</small><b>{{ baht(FULL_PRICE.day) }}<sub> /วัน</sub></b></div>
             </div>
             <ul><li>ไม่ต้องสมัครล่วงหน้า เดินเข้ามาติดต่อได้เลย</li><li>รวมตู้ล็อกเกอร์และห้องอาบน้ำ</li></ul>
           </div>
@@ -134,10 +126,11 @@ const upcoming = events.filter(e => e.date >= now.date);
             <div><span class="eyebrow">Monthly</span><h3>สมาชิกรายเดือน</h3></div>
             <p>เข้าได้ไม่จำกัดรอบตลอด 30 วัน ชำระเงินสดที่เคาน์เตอร์เพื่ออัปเดตสิทธิ์ในระบบ</p>
             <div class="prices">
-              <div class="rsu"><small>RSU (เงินสด)</small><b>฿300<sub> /เดือน</sub></b></div>
-              <div><small>บุคคลภายนอก</small><b>฿600<sub> /เดือน</sub></b></div>
+              <div class="rsu"><small>RSU (เงินสด)</small><b>{{ baht(FULL_PRICE.monthly / 2) }}<sub> /เดือน</sub></b></div>
+              <div><small>บุคคลภายนอก</small><b>{{ baht(FULL_PRICE.monthly) }}<sub> /เดือน</sub></b></div>
             </div>
             <ul><li>คุ้มกว่าเมื่อใช้บริการมากกว่า 10 วันต่อเดือน</li><li>ตรวจสอบสถานะและวันหมดอายุผ่านหน้าแดชบอร์ด</li></ul>
+            <p style="font-size:0.8125rem">เดโม: ราคาและเนื้อหาเป็นข้อมูลตัวอย่าง</p>
           </div>
         </div>
         <p class="note">ศูนย์ฟิตเนสรับชำระด้วยเงินสดที่เคาน์เตอร์เท่านั้น เจ้าหน้าที่จะอัปเดตสถานะและวันหมดอายุในระบบแดชบอร์ดของคุณ</p>

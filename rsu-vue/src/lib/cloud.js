@@ -92,6 +92,11 @@ export async function requestProfessorAccess(booker) {
   const { db, f } = await fb();
   try { await f.updateDoc(f.doc(db, 'members', cloud.user.uid), { booker }); } catch (e) { throw friendly(e); }
 }
+// Name, phone and RSU id: members edit their own, staff edit anyone's (firestore.rules).
+export async function updateMember(uid, fields) {
+  const { db, f } = await fb();
+  try { await f.updateDoc(f.doc(db, 'members', uid), fields); } catch (e) { throw friendly(e); }
+}
 // Staff (admin page): status 'active' approves, 'suspended' stops booking; null removes the request so they can ask again.
 export async function setProfessorStatus(uid, status) {
   const { db, f } = await fb();
@@ -158,9 +163,14 @@ export async function watchMembers(cb, onError) {
   const { db, f } = await fb();
   return f.onSnapshot(f.collection(db, 'members'), s => cb(rows(s).map(m => ({ uid: m.id, ...m }))), e => { console.error(e); onError?.(LOAD_ERROR); });
 }
-export async function watchPaymentsOn(date, cb, onError) {
+// Payments dated from..to (inclusive, 'YYYY-MM-DD'), newest first.
+export async function watchPayments(from, to, cb, onError) {
   const { db, f } = await fb();
-  return f.onSnapshot(f.query(f.collection(db, 'payments'), f.where('date', '==', date)), s => cb(rows(s).sort(newest)), e => { console.error(e); onError?.(LOAD_ERROR); });
+  return f.onSnapshot(f.query(f.collection(db, 'payments'), f.where('date', '>=', from), f.where('date', '<=', to)), s => cb(rows(s).sort(newest)), e => { console.error(e); onError?.(LOAD_ERROR); });
+}
+export async function watchBookingsOn(date, cb, onError) {
+  const { db, f } = await fb();
+  return f.onSnapshot(f.query(f.collection(db, 'bookings'), f.where('date', '==', date)), s => cb(rows(s)), e => { console.error(e); onError?.(LOAD_ERROR); });
 }
 // Records the cash and updates the member's pass together; returns the payment id for undo.
 export async function recordPayment(member, payment, nextPass) {

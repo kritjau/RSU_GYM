@@ -1,14 +1,16 @@
 /* RSU Fitness Center: shared demo logic (ported from rsuV3/js/app.js).
    DEMO ONLY: accounts, passes and bookings are fake and live in this browser.
    The real build replaces this with an auth provider + database (PLAN.md sections 5.5–5.9). */
-import { ref, computed } from 'vue';
+import { ref, computed, reactive } from 'vue';
 import { TH_HOLIDAYS } from './holidays.js';
 import { googleSignOut, firebaseEnabled } from './firebase.js';
 import { cloud } from './cloud.js';
 
 export const RSU_DOMAIN = '@rsu.ac.th';
-export const FULL_PRICE = { day: 60, monthly: 600 };   // admin sets full prices; insiders pay 50% (D7)
+export const FULL_PRICE = reactive({ day: 60, monthly: 600 });   // defaults; admins set them on /admin (settings/site), insiders pay 50% (D7)
 export const OPEN_MIN = 12 * 60, CLOSE_MIN = 21 * 60;  // Mon–Fri 12:00–21:00, closed weekends and public holidays
+export const SLOT_LEN = 120;                           // professor booking slots; starts must match firestore.rules
+export const SLOT_STARTS = Array.from({ length: Math.floor((CLOSE_MIN - OPEN_MIN) / SLOT_LEN) }, (_, i) => OPEN_MIN + i * SLOT_LEN);   // 12:00, 14:00, 16:00, 18:00
 export const MONTHLY_DAYS = 30;                        // Q-11 default
 export const TYPE_LABEL = { rsu_student: 'RSU Student', rsu_staff: 'RSU Staff', outsider: 'Outsider' };
 export const TYPE_TH = { rsu_student: 'นักศึกษา RSU', rsu_staff: 'บุคลากร RSU', outsider: 'บุคคลภายนอก' };
@@ -156,6 +158,15 @@ console.assert(passAfterPayment({ type: 'monthly', from: '2026-10-31', until: '2
 console.assert(passAfterPayment(null, 'day', '2026-12-05').from === '2026-12-08', 'day pass skips weekend and holidays');
 
 /* ---------- small helpers ---------- */
+// One CSV line. Quotes every cell, and defuses cells a spreadsheet would run as a formula (names come from members).
+export const csvRow = cells => cells.map(v => '"' + String(v ?? '').replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""') + '"').join(',');
+console.assert(csvRow(['a"b', '=1+1', 30, null]) === '"a""b","\'=1+1","30",""', 'csvRow');
+// Saves text as a file in the browser.
+export function download(name, text, type = 'text/csv') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  Object.assign(document.createElement('a'), { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 export function hash(str) { let h = 2166136261; for (const c of String(str)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 export const toastMsg = ref(''), toastShow = ref(false);
