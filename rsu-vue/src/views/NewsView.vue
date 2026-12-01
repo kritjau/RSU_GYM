@@ -32,6 +32,7 @@ const events = computed(() => upcomingEvents(today));
 
         <template v-else-if="route.params.id">
           <article v-if="post" style="display:grid;gap:1.25rem;max-width:44rem">
+            <img v-if="post.photo" class="ph" :src="post.photo" :alt="post.title" style="filter:none">
             <span class="chip">{{ post.kind === 'event' ? 'Event' : post.tag || 'News' }}</span>
             <p v-if="post.body" style="white-space:pre-line">{{ post.body }}</p>
             <p v-else class="empty">ยังไม่มีรายละเอียดเพิ่มเติม สอบถามได้ที่เคาน์เตอร์ศูนย์ฟิตเนส</p>
@@ -51,7 +52,7 @@ const events = computed(() => upcomingEvents(today));
           <div>
             <div class="head"><div><span class="eyebrow">News</span><h2>All news</h2></div></div>
             <div class="news">
-              <RouterLink v-for="n in news" :key="n.id" class="card" :to="`/news/${n.id}`"><div class="ph" data-label="Photo"></div><span class="chip">{{ n.tag || 'News' }}</span><h3>{{ n.title }}</h3><p class="meta">{{ enDate(n.date) }}</p></RouterLink>
+              <RouterLink v-for="n in news" :key="n.id" class="card" :to="`/news/${n.id}`"><img v-if="n.photo" class="ph" :src="n.photo" alt="" loading="lazy"><div v-else class="ph" data-label="Photo"></div><span class="chip">{{ n.tag || 'News' }}</span><h3>{{ n.title }}</h3><p class="meta">{{ enDate(n.date) }}</p></RouterLink>
             </div>
             <p v-if="!news.length" class="empty">ยังไม่มีข่าว</p>
           </div>

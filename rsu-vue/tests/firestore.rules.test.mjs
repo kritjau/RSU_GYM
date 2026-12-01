@@ -261,3 +261,11 @@ test('staff list payments by date range and bookings by day', async () => {
   await assertSucceeds(getDocs(query(collection(staff(), 'bookings'), where('date', '==', '2026-12-08'))));
   await assertFails(getDocs(query(collection(member(), 'bookings'), where('date', '==', '2026-12-08'))));
 });
+test('posts and zones take a JPEG photo, nothing else', async () => {
+  const jpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+  await assertSucceeds(setDoc(doc(staff(), 'posts', 'p1'), { ...post, photo: jpeg }));
+  await assertSucceeds(setDoc(doc(staff(), 'zones', 'z1'), { ...zone, photo: jpeg }));
+  await assertFails(setDoc(doc(staff(), 'posts', 'p2'), { ...post, photo: 'https://evil.example/x.jpg' }));
+  await assertFails(setDoc(doc(staff(), 'posts', 'p2'), { ...post, photo: 'data:image/svg+xml;base64,PHN2Zz4=' }));
+  await assertFails(setDoc(doc(staff(), 'posts', 'p2'), { ...post, photo: 'data:image/jpeg;base64,' + 'A'.repeat(800000) }));
+});

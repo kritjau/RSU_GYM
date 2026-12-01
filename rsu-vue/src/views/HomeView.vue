@@ -46,7 +46,7 @@ const upcoming = computed(() => upcomingEvents(now.date).slice(0, 5));
           </div>
         </div>
         <div class="zones">
-          <RouterLink v-for="z in zones" :key="z.id" class="card" :to="{ path: '/equipment', hash: `#z-${z.id}` }"><div class="ph" :data-label="`Photo: ${z.title}`"></div><h3>{{ z.title }}</h3><p>{{ z.summary }}</p><span class="more">See list</span></RouterLink>
+          <RouterLink v-for="z in zones" :key="z.id" class="card" :to="{ path: '/equipment', hash: `#z-${z.id}` }"><img v-if="z.photo" class="ph" :src="z.photo" alt="" loading="lazy"><div v-else class="ph" :data-label="`Photo: ${z.title}`"></div><h3>{{ z.title }}</h3><p>{{ z.summary }}</p><span class="more">See list</span></RouterLink>
         </div>
       </div>
     </section>
@@ -85,7 +85,7 @@ const upcoming = computed(() => upcomingEvents(now.date).slice(0, 5));
           <RouterLink class="link" to="/news">All news</RouterLink>
         </div>
         <div class="news">
-          <RouterLink v-for="n in news" :key="n.id" class="card" :to="`/news/${n.id}`"><div class="ph" data-label="Photo"></div><span class="chip">{{ n.tag || 'News' }}</span><h3>{{ n.title }}</h3><p class="meta">{{ enDate(n.date) }}</p></RouterLink>
+          <RouterLink v-for="n in news" :key="n.id" class="card" :to="`/news/${n.id}`"><img v-if="n.photo" class="ph" :src="n.photo" alt="" loading="lazy"><div v-else class="ph" data-label="Photo"></div><span class="chip">{{ n.tag || 'News' }}</span><h3>{{ n.title }}</h3><p class="meta">{{ enDate(n.date) }}</p></RouterLink>
         </div>
         <p v-if="site.posts && !news.length" class="empty">ยังไม่มีข่าว</p>
   

@@ -71,3 +71,20 @@ export const importDefaults = () => write(({ db, f }) => {
   for (const z of DEFAULT_ZONES) batch.set(f.doc(f.collection(db, 'zones')), z);
   return batch.commit();
 });
+
+/* Turns a picked image file into a small JPEG data URL for the photo field (firestore.rules caps it at 800,000 chars).
+   shortcut: photos live inside the Firestore documents, so every visitor downloads all of them with the content;
+   fine for a few dozen items, move to Firebase Storage (Blaze plan) if news grows into the hundreds. */
+export async function shrinkPhoto(file) {
+  if (!file?.type.startsWith('image/')) throw new Error('เลือกไฟล์รูปภาพ (JPG, PNG หรือ WebP)');
+  let bmp;
+  try { bmp = await createImageBitmap(file); } catch { throw new Error('เปิดไฟล์รูปนี้ไม่ได้ ลองรูปอื่น'); }
+  for (const [max, q] of [[1000, 0.75], [800, 0.65], [600, 0.6]]) {
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', q);
+    if (url.length <= 700000) return url;
+  }
+  throw new Error('รูปใหญ่เกินไป ลองรูปที่เล็กลง');
+}

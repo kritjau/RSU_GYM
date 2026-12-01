@@ -1,7 +1,7 @@
 <script setup>
 import { ref, reactive, computed, nextTick } from 'vue';
 import { firebaseEnabled } from '../lib/firebase.js';
-import { site, saveContent, deleteContent, importDefaults, byDateDesc } from '../lib/content.js';
+import { site, saveContent, deleteContent, importDefaults, byDateDesc, shrinkPhoto } from '../lib/content.js';
 import { bkkNow, fmtDate, toast } from '../lib/app.js';
 import StaffNav from '../components/StaffNav.vue';
 
@@ -16,32 +16,38 @@ async function run(form, fn, done) {
   form.busy = true; form.err = '';
   try { await fn(); toast(done); return true; } catch (e) { form.err = e.message; return false; } finally { form.busy = false; }
 }
+async function pickPhoto(form, e) {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  form.err = '';
+  try { form.photo = await shrinkPhoto(file); } catch (x) { form.err = x.message; }
+}
 async function remove(col, x, reset, form) {
   if (!confirm(`ลบ "${x.title}"?`)) return;
   try { await deleteContent(col, x.id); if (form.id === x.id) reset(); toast('ลบแล้ว'); } catch (e) { toast(e.message); }
 }
 
 /* news & events */
-const blankPost = () => ({ id: null, kind: 'news', tag: '', title: '', date: today, time: '', body: '' });
+const blankPost = () => ({ id: null, kind: 'news', tag: '', title: '', date: today, time: '', body: '', photo: '' });
 const pf = reactive({ ...blankPost(), err: '', busy: false });
 const postTitle = ref(null);
 const resetPost = () => Object.assign(pf, blankPost(), { err: '' });
 async function editPost(p) { Object.assign(pf, blankPost(), p, { err: '' }); await nextTick(); postTitle.value.focus(); }
 async function savePost() {
-  const d = { kind: pf.kind, title: pf.title.trim(), date: pf.date, body: pf.body.trim(), ...(pf.kind === 'news' ? { tag: pf.tag.trim() } : { time: pf.time.trim() }) };
+  const d = { kind: pf.kind, title: pf.title.trim(), date: pf.date, body: pf.body.trim(), ...(pf.photo ? { photo: pf.photo } : {}), ...(pf.kind === 'news' ? { tag: pf.tag.trim() } : { time: pf.time.trim() }) };
   if (!d.title) { pf.err = 'กรอกหัวข้อ'; return; }
   if (!DATE_RE.test(d.date)) { pf.err = 'เลือกวันที่'; return; }
   if (await run(pf, () => saveContent('posts', pf.id, d), pf.id ? 'บันทึกการแก้ไขแล้ว' : 'เผยแพร่แล้ว')) resetPost();
 }
 
 /* equipment zones */
-const blankZone = () => ({ id: null, order: zones.value.length + 1, title: '', summary: '', items: '' });
+const blankZone = () => ({ id: null, order: zones.value.length + 1, title: '', summary: '', items: '', photo: '' });
 const zf = reactive({ ...blankZone(), err: '', busy: false });
 const zoneTitle = ref(null);
 const resetZone = () => Object.assign(zf, blankZone(), { err: '' });
 async function editZone(z) { Object.assign(zf, blankZone(), z, { err: '' }); await nextTick(); zoneTitle.value.focus(); }
 async function saveZone() {
-  const d = { order: Math.trunc(Number(zf.order)) || 0, title: zf.title.trim(), summary: zf.summary.trim(), items: zf.items.trim() };
+  const d = { order: Math.trunc(Number(zf.order)) || 0, title: zf.title.trim(), summary: zf.summary.trim(), items: zf.items.trim(), ...(zf.photo ? { photo: zf.photo } : {}) };
   if (!d.title) { zf.err = 'กรอกชื่อโซน'; return; }
   if (await run(zf, () => saveContent('zones', zf.id, d), zf.id ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มโซนแล้ว')) resetZone();
 }
@@ -85,6 +91,12 @@ const importAll = () => run(imp, importDefaults, 'นำเข้าเนื้
               <div v-if="pf.kind === 'news'" class="field"><label for="p-tag">ป้าย</label><input id="p-tag" v-model="pf.tag" maxlength="40" list="p-tags" placeholder="เช่น Announcement, Closure"><datalist id="p-tags"><option value="Announcement"></option><option value="Closure"></option><option value="Health tips"></option></datalist></div>
               <div v-else class="field"><label for="p-time">เวลาและสถานที่</label><input id="p-time" v-model="pf.time" maxlength="100" placeholder="เช่น 13:00–16:00 · Weight Zone"></div>
               <div class="field"><label for="p-body">รายละเอียด</label><textarea id="p-body" v-model="pf.body" rows="6" maxlength="5000"></textarea></div>
+              <div class="field">
+                <label for="p-photo">รูปภาพ <span class="hint">(ไม่บังคับ · ย่อขนาดให้อัตโนมัติ)</span></label>
+                <img v-if="pf.photo" :src="pf.photo" alt="รูปที่เลือก" class="ph" style="max-width:20rem;filter:none">
+                <input id="p-photo" type="file" accept="image/*" @change="pickPhoto(pf, $event)">
+                <button v-if="pf.photo" class="btn btn-ghost btn-sm" type="button" style="justify-self:start" @click="pf.photo = ''">ลบรูป</button>
+              </div>
               <p v-if="pf.err" class="error" role="alert">{{ pf.err }}</p>
               <div class="row">
                 <button class="btn btn-pink" type="submit" :disabled="!firebaseEnabled || pf.busy" :aria-busy="pf.busy">{{ pf.busy ? 'กำลังบันทึก…' : pf.id ? 'บันทึกการแก้ไข' : 'เผยแพร่' }}</button>
@@ -119,6 +131,12 @@ const importAll = () => run(imp, importDefaults, 'นำเข้าเนื้
               </div>
               <div class="field"><label for="z-sum">คำอธิบายสั้น (บนการ์ดหน้าแรก)</label><input id="z-sum" v-model="zf.summary" maxlength="300"></div>
               <div class="field"><label for="z-items">รายการอุปกรณ์ (บรรทัดละ 1 รายการ)</label><textarea id="z-items" v-model="zf.items" rows="6" maxlength="3000"></textarea></div>
+              <div class="field">
+                <label for="z-photo">รูปภาพ <span class="hint">(ไม่บังคับ · ย่อขนาดให้อัตโนมัติ)</span></label>
+                <img v-if="zf.photo" :src="zf.photo" alt="รูปที่เลือก" class="ph" style="max-width:20rem;filter:none">
+                <input id="z-photo" type="file" accept="image/*" @change="pickPhoto(zf, $event)">
+                <button v-if="zf.photo" class="btn btn-ghost btn-sm" type="button" style="justify-self:start" @click="zf.photo = ''">ลบรูป</button>
+              </div>
               <p v-if="zf.err" class="error" role="alert">{{ zf.err }}</p>
               <div class="row">
                 <button class="btn btn-pink" type="submit" :disabled="!firebaseEnabled || zf.busy" :aria-busy="zf.busy">{{ zf.busy ? 'กำลังบันทึก…' : zf.id ? 'บันทึกการแก้ไข' : 'เพิ่มโซน' }}</button>
