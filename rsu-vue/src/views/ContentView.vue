@@ -16,8 +16,10 @@ async function run(form, fn, done) {
   form.busy = true; form.err = '';
   try { await fn(); toast(done); return true; } catch (e) { form.err = e.message; return false; } finally { form.busy = false; }
 }
-async function pickPhoto(form, e) {
-  const file = e.target.files[0]; e.target.value = '';
+// from the file chooser or dropped onto the photo field
+const dragOver = ref(null);
+async function setPhoto(form, file) {
+  dragOver.value = null;
   if (!file) return;
   form.err = '';
   try { form.photo = await shrinkPhoto(file); } catch (x) { form.err = x.message; }
@@ -91,10 +93,10 @@ const importAll = () => run(imp, importDefaults, 'นำเข้าเนื้
               <div v-if="pf.kind === 'news'" class="field"><label for="p-tag">ป้าย</label><input id="p-tag" v-model="pf.tag" maxlength="40" list="p-tags" placeholder="เช่น Announcement, Closure"><datalist id="p-tags"><option value="Announcement"></option><option value="Closure"></option><option value="Health tips"></option></datalist></div>
               <div v-else class="field"><label for="p-time">เวลาและสถานที่</label><input id="p-time" v-model="pf.time" maxlength="100" placeholder="เช่น 13:00–16:00 · Weight Zone"></div>
               <div class="field"><label for="p-body">รายละเอียด</label><textarea id="p-body" v-model="pf.body" rows="6" maxlength="5000"></textarea></div>
-              <div class="field">
-                <label for="p-photo">รูปภาพ <span class="hint">(ไม่บังคับ · ย่อขนาดให้อัตโนมัติ)</span></label>
+              <div class="field drop" :class="{ over: dragOver === 'pf' }" @dragover.prevent="dragOver = 'pf'" @dragleave.self="dragOver = null" @drop.prevent="setPhoto(pf, $event.dataTransfer.files[0])">
+                <label for="p-photo">รูปภาพ <span class="hint">(ไม่บังคับ · ลากรูปมาวางตรงนี้ หรือเลือกไฟล์ · ย่อขนาดให้อัตโนมัติ)</span></label>
                 <img v-if="pf.photo" :src="pf.photo" alt="รูปที่เลือก" class="ph" style="max-width:20rem;filter:none">
-                <input id="p-photo" type="file" accept="image/*" @change="pickPhoto(pf, $event)">
+                <input id="p-photo" type="file" accept="image/*" @change="setPhoto(pf, $event.target.files[0]); $event.target.value = ''">
                 <button v-if="pf.photo" class="btn btn-ghost btn-sm" type="button" style="justify-self:start" @click="pf.photo = ''">ลบรูป</button>
               </div>
               <p v-if="pf.err" class="error" role="alert">{{ pf.err }}</p>
@@ -131,10 +133,10 @@ const importAll = () => run(imp, importDefaults, 'นำเข้าเนื้
               </div>
               <div class="field"><label for="z-sum">คำอธิบายสั้น (บนการ์ดหน้าแรก)</label><input id="z-sum" v-model="zf.summary" maxlength="300"></div>
               <div class="field"><label for="z-items">รายการอุปกรณ์ (บรรทัดละ 1 รายการ)</label><textarea id="z-items" v-model="zf.items" rows="6" maxlength="3000"></textarea></div>
-              <div class="field">
-                <label for="z-photo">รูปภาพ <span class="hint">(ไม่บังคับ · ย่อขนาดให้อัตโนมัติ)</span></label>
+              <div class="field drop" :class="{ over: dragOver === 'zf' }" @dragover.prevent="dragOver = 'zf'" @dragleave.self="dragOver = null" @drop.prevent="setPhoto(zf, $event.dataTransfer.files[0])">
+                <label for="z-photo">รูปภาพ <span class="hint">(ไม่บังคับ · ลากรูปมาวางตรงนี้ หรือเลือกไฟล์ · ย่อขนาดให้อัตโนมัติ)</span></label>
                 <img v-if="zf.photo" :src="zf.photo" alt="รูปที่เลือก" class="ph" style="max-width:20rem;filter:none">
-                <input id="z-photo" type="file" accept="image/*" @change="pickPhoto(zf, $event)">
+                <input id="z-photo" type="file" accept="image/*" @change="setPhoto(zf, $event.target.files[0]); $event.target.value = ''">
                 <button v-if="zf.photo" class="btn btn-ghost btn-sm" type="button" style="justify-self:start" @click="zf.photo = ''">ลบรูป</button>
               </div>
               <p v-if="zf.err" class="error" role="alert">{{ zf.err }}</p>

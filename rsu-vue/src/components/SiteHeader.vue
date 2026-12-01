@@ -13,7 +13,7 @@ watch(() => route.fullPath, () => { open.value = false; });
 function logout() { signOut(); router.push('/'); }
 const edit = ref(null);
 const home = hash => ({ path: '/', hash });
-const links = [[home('#center'), 'Fitness Center'], [home('#news'), 'News & Events'], ['/calendar', 'Calendar'], [home('#pricing'), 'Pricing'], [home('#contact'), 'Contact']];
+const links = [[home('#center'), 'Fitness Center'], [home('#news'), 'News & Events'], [home('#today'), 'Calendar'], [home('#pricing'), 'Pricing'], [home('#contact'), 'Contact']];
 </script>
 
 <template>
