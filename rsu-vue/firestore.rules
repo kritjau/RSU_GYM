@@ -1,0 +1,151 @@
+rules_version = '2';
+
+// RSU Fitness Center — who can read and write what.
+// Members sign in with Google (Firebase Auth). Roles live in /roles/{email}: 'staff' (counter, professor access) or
+// 'admin' (staff + manages roles). Admins add roles on /admin; the very first admin is added in the Firebase console.
+// Keep CAPACITY (40) and the slot start times in sync with src/views/BookingView.vue and OPEN_MIN in src/lib/app.js.
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function verifiedEmail() { return signedIn() && request.auth.token.email_verified == true && request.auth.token.email is string; }
+    function rsuEmail() { return request.auth.token.email.lower().matches('.*@rsu[.]ac[.]th'); }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function roleRef() { return /databases/$(db)/documents/roles/$(myEmail()); }
+    // A role only counts for a verified Google email, so nobody can claim an address they don't own.
+    function hasRole() { return verifiedEmail() && exists(roleRef()); }
+    function isStaff() { return hasRole(); }                                   // staff or admin
+    function isAdmin() { return hasRole() && get(roleRef()).data.role == 'admin'; }
+    function memberDoc(uid) { return get(/databases/$(db)/documents/members/$(uid)).data; }
+    function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+
+    function approvedProfessor() {
+      let m = memberDoc(me());
+      return m.type == 'rsu_staff' && m.booker != null && m.booker.kind == 'professor' && m.booker.status == 'active';
+    }
+    // Professor access is automatic for RSU staff accounts (status 'active' straight away). A member can set it once;
+    // after that only staff can change it, so a suspension sticks.
+    function validBookerRequest(b, type) {
+      return b == null || (
+        b.keys().hasOnly(['kind', 'status', 'faculty', 'subjects']) && b.kind == 'professor' && b.status == 'active'
+        && type == 'rsu_staff' && text(b.faculty, 100) && b.subjects is list && b.subjects.size() > 0 && b.subjects.size() <= 10);
+    }
+
+    match /roles/{email} {
+      allow get: if verifiedEmail() && (email == myEmail() || isStaff());   // the app reads your own role to show staff pages
+      allow list: if isAdmin();
+      // Admins manage everyone else's role; never their own, so the last admin can't lock everyone out.
+      allow create, update: if isAdmin() && email != myEmail()
+        && email.matches('[^@ ]+@[^@ ]+[.][^@ ]+') && email == email.lower()
+        && request.resource.data.keys().hasOnly(['role', 'addedBy', 'addedAt'])
+        && request.resource.data.role in ['staff', 'admin']
+        && request.resource.data.addedBy == myEmail()
+        && request.resource.data.addedAt == request.time;
+      allow delete: if isAdmin() && email != myEmail();
+    }
+
+    match /members/{uid} {
+      allow read: if signedIn() && (me() == uid || isStaff());
+      // Own profile, once, right after Google sign-in. No pass; email and type must match the verified Google email.
+      allow create: if verifiedEmail() && me() == uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'type', 'rsuId', 'phone', 'via', 'booker', 'pass', 'createdAt'])
+        && request.resource.data.keys().hasAll(['email', 'name', 'type', 'booker', 'pass'])
+        && request.resource.data.email == request.auth.token.email.lower()
+        && text(request.resource.data.name, 100)
+        && (rsuEmail()
+            ? request.resource.data.type in ['rsu_student', 'rsu_staff'] && text(request.resource.data.rsuId, 20)
+            : request.resource.data.type == 'outsider')
+        && (!('phone' in request.resource.data) || request.resource.data.phone is string && request.resource.data.phone.size() <= 30)
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time)
+        && request.resource.data.pass == null
+        && validBookerRequest(request.resource.data.booker, request.resource.data.type);
+      // Members edit their name and phone, and may turn on professor access once. Staff can change anything (passes, suspensions).
+      allow update: if isStaff() || (signedIn() && me() == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'booker'])
+        && text(request.resource.data.name, 100)
+        && (!('phone' in request.resource.data) || request.resource.data.phone is string && request.resource.data.phone.size() <= 30)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['booker'])
+            || resource.data.booker == null && validBookerRequest(request.resource.data.booker, resource.data.type)));
+      allow delete: if false;
+    }
+
+    // Cash taken at the counter. Recorded and undone by staff only.
+    match /payments/{id} {
+      allow read: if signedIn() && (resource.data.uid == me() || isStaff());
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'date', 'type', 'amount', 'method', 'channel', 'recordedBy', 'createdAt'])
+        && request.resource.data.recordedBy == me()
+        && request.resource.data.type in ['day', 'monthly']
+        && request.resource.data.amount is number && request.resource.data.amount >= 0
+        && exists(/databases/$(db)/documents/members/$(request.resource.data.uid));
+      allow delete: if isStaff();
+      allow update: if false;
+    }
+
+    // Entry log, written by staff / the door scanner.
+    match /visits/{id} {
+      allow read: if signedIn() && (resource.data.uid == me() || isStaff());
+      allow write: if isStaff();
+    }
+
+    // ---------- Bookings (approved professors only) ----------
+    // A booking's id is "<uid>_<date>_<slot>" and every booking change must move /slots/<date>_<slot>.booked by exactly
+    // its headcount in the same transaction. That is what stops two professors taking the last places at once.
+    function slotRef(sid) { return /databases/$(db)/documents/slots/$(sid); }
+    function bookedBefore(sid) { return exists(slotRef(sid)) ? get(slotRef(sid)).data.booked : 0; }
+    function bookedAfter(sid) { return getAfter(slotRef(sid)).data.booked; }
+    function validBookingFields(d) {
+      return d.date is string && d.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && d.slot in [720, 840, 960, 1080]
+        && d.headcount is int && d.headcount >= 1 && d.headcount <= 40
+        && d.purpose in memberDoc(me()).booker.subjects;
+    }
+
+    match /bookings/{bid} {
+      // get: your own booking ids, even before they exist (the booking transaction checks for one); list: your own rows.
+      allow get: if signedIn() && (bid.matches(me() + '_.*') || isStaff());
+      allow list: if signedIn() && (resource.data.uid == me() || isStaff());
+      allow create: if signedIn() && approvedProfessor()
+        && request.resource.data.keys().hasOnly(['uid', 'date', 'slot', 'headcount', 'purpose', 'status', 'createdAt'])
+        && request.resource.data.uid == me()
+        && validBookingFields(request.resource.data)
+        && bid == me() + '_' + request.resource.data.date + '_' + string(request.resource.data.slot)
+        && request.resource.data.status == 'confirmed'
+        && bookedAfter(request.resource.data.date + '_' + string(request.resource.data.slot))
+           == bookedBefore(request.resource.data.date + '_' + string(request.resource.data.slot)) + request.resource.data.headcount;
+      allow update: if signedIn() && resource.data.uid == me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'headcount', 'purpose'])
+        && (
+          // cancel: give the places back
+          (resource.data.status == 'confirmed' && request.resource.data.status == 'cancelled'
+            && request.resource.data.headcount == resource.data.headcount
+            && bookedAfter(resource.data.date + '_' + string(resource.data.slot))
+               == bookedBefore(resource.data.date + '_' + string(resource.data.slot)) - resource.data.headcount)
+          // book the same slot again after cancelling it
+          || (resource.data.status == 'cancelled' && request.resource.data.status == 'confirmed' && approvedProfessor()
+            && validBookingFields(request.resource.data)
+            && bookedAfter(resource.data.date + '_' + string(resource.data.slot))
+               == bookedBefore(resource.data.date + '_' + string(resource.data.slot)) + request.resource.data.headcount));
+      allow delete: if false;
+    }
+
+    match /slots/{sid} {
+      allow read: if signedIn();
+      // Only ever changed together with the caller's own booking for this slot, by exactly its headcount, within 0..40.
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['booked'])
+        && request.resource.data.booked is int && request.resource.data.booked >= 0 && request.resource.data.booked <= 40
+        && slotChangeMatchesBooking(sid);
+      allow delete: if false;
+    }
+    function slotChangeMatchesBooking(sid) {
+      let b = /databases/$(db)/documents/bookings/$(me() + '_' + sid);
+      let delta = request.resource.data.booked - (resource == null ? 0 : resource.data.booked);
+      return (delta > 0 && existsAfter(b) && getAfter(b).data.status == 'confirmed' && getAfter(b).data.headcount == delta
+                && (!exists(b) || get(b).data.status == 'cancelled'))
+          || (delta < 0 && exists(b) && get(b).data.status == 'confirmed'
+                && getAfter(b).data.status == 'cancelled' && get(b).data.headcount == -delta);
+    }
+  }
+}

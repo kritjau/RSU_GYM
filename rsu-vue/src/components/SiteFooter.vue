@@ -1,0 +1,27 @@
+<script setup>
+import { RouterLink } from 'vue-router';
+import { HOURS } from '../lib/app.js';
+defineProps({ full: Boolean });
+</script>
+
+<template>
+  <footer>
+    <div class="wrap">
+      <template v-if="full">
+        <div class="foot">
+          <div>
+            <RouterLink class="logo" to="/">
+              <img src="/img/rsu-logo-sm.png" alt="Rangsit University" class="logo-img" width="56" height="56">
+              <span>Fitness Center<small>ศูนย์ฟิตเนส มหาวิทยาลัยรังสิต</small></span>
+            </RouterLink>
+          </div>
+          <div><h4>Hours</h4><div class="hours"><span>จ.–ศ.</span><span>{{ HOURS }}</span><span>ส.–อา.</span><span>ปิด</span><span>วันหยุด</span><span>ปิด</span></div></div>
+          <div><h4>Menu</h4><ul><li><a href="#center">Fitness Center</a></li><li><a href="#news">News &amp; Events</a></li><li><RouterLink to="/calendar">Calendar</RouterLink></li><li><a href="#pricing">Pricing</a></li></ul></div>
+          <div><h4>Follow</h4><ul><li><a href="#contact">Facebook</a></li><li><a href="#contact">Instagram</a></li><li><a href="#contact">TikTok</a></li><li><a href="#contact">LINE OA</a></li></ul></div>
+        </div>
+        <div class="copy"><span>© 2026 RSU Fitness Center · Rangsit University</span><span><a href="#contact">นโยบายความเป็นส่วนตัว (PDPA)</a> · <RouterLink to="/login">เข้าสู่ระบบ</RouterLink> · <RouterLink to="/counter">เคาน์เตอร์</RouterLink> · <RouterLink to="/admin">ผู้ดูแลระบบ</RouterLink></span></div>
+      </template>
+      <div v-else class="copy" style="margin-top:0;padding-top:0;border-top:0"><span>© 2026 RSU Fitness Center · Rangsit University</span><span><RouterLink :to="{ path: '/', hash: '#contact' }">นโยบายความเป็นส่วนตัว (PDPA)</RouterLink></span></div>
+    </div>
+  </footer>
+</template>
