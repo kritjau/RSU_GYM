@@ -212,7 +212,10 @@ test('professor reads own (even missing) booking id, not someone else\'s', async
   await assertFails(getDoc(doc(profDb(), 'bookings', BID('prof2'))));
   await assertFails(getDocs(collection(profDb(), 'bookings')));
 });
-test('signed-out visitors read nothing', () => assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'slots', SLOT))));
+test('signed-out visitors read slot headcounts but not bookings', async () => {
+  await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'slots', SLOT)));
+  await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'bookings')));
+});
 
 /* ---------- public content ---------- */
 const anon = () => env.unauthenticatedContext().firestore();
@@ -250,6 +253,12 @@ test('post fields are checked', async () => {
   await assertFails(setDoc(doc(staff(), 'posts', 'p1'), { ...post, date: 'tomorrow' }));
   await assertFails(setDoc(doc(staff(), 'posts', 'p1'), { ...post, title: '' }));
   await assertFails(setDoc(doc(staff(), 'posts', 'p1'), { ...post, html: '<script>' }));
+});
+test('a closure needs both dates, in order', async () => {
+  await assertSucceeds(setDoc(doc(staff(), 'posts', 'p1'), { ...post, closedFrom: '2026-12-01', closedTo: '2026-12-07' }));
+  await assertFails(setDoc(doc(staff(), 'posts', 'p2'), { ...post, closedFrom: '2026-12-01' }));
+  await assertFails(setDoc(doc(staff(), 'posts', 'p2'), { ...post, closedFrom: '2026-12-07', closedTo: '2026-12-01' }));
+  await assertFails(setDoc(doc(staff(), 'posts', 'p2'), { ...post, closedFrom: '2026-12-01', closedTo: 'next week' }));
 });
 test('staff manage equipment zones', async () => {
   await assertSucceeds(setDoc(doc(staff(), 'zones', 'z1'), zone));

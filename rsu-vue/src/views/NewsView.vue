@@ -43,7 +43,7 @@ const events = computed(() => upcomingEvents(today));
 
         <template v-else>
           <div>
-            <div class="head"><div><span class="eyebrow">Coming up</span><h2>Events</h2></div><RouterLink class="link" to="/calendar">View calendar</RouterLink></div>
+            <div class="head"><div><span class="eyebrow">Coming up</span><h2>Events</h2></div></div>
             <div class="events">
               <RouterLink v-for="e in events" :key="e.id" class="event" :to="`/news/${e.id}`"><div class="date"><b>{{ e.date.slice(8) }}</b><span>{{ enDate(e.date, { month: 'short' }) }}</span></div><div><h3>{{ e.title }}</h3><p class="meta">{{ e.time }}</p></div><span class="link">Details</span></RouterLink>
               <p v-if="!events.length" class="empty">ยังไม่มีกิจกรรมที่จะถึง</p>

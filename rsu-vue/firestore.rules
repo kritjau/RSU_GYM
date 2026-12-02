@@ -77,6 +77,9 @@ service cloud.firestore {
     function link(d, k) { return !(k in d) || d[k] == '' || d[k] is string && d[k].size() <= 300 && d[k].matches('https://.+'); }
     // Photos are shrunk to a JPEG in the browser and stored in the document (no Storage bucket); a doc is capped at 1 MiB.
     function photo(d) { return !('photo' in d) || d.photo is string && d.photo.size() <= 800000 && d.photo.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+'); }
+    function isDate(v) { return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'); }
+    // optional gym closure on a news post: both dates or neither, in order (the homepage badge reads it)
+    function closure(d) { return (!('closedFrom' in d) && !('closedTo' in d)) || (isDate(d.get('closedFrom', '')) && isDate(d.get('closedTo', '')) && d.closedFrom <= d.closedTo); }
     function price(v) { return v is int && v > 0 && v <= 100000 && v % 2 == 0; }   // even, so the RSU half is whole baht
 
     match /settings/{id} {
@@ -90,12 +93,12 @@ service cloud.firestore {
     match /posts/{id} {
       allow read: if true;
       allow create, update: if isStaff()
-        && request.resource.data.keys().hasOnly(['kind', 'tag', 'title', 'date', 'time', 'body', 'photo'])
+        && request.resource.data.keys().hasOnly(['kind', 'tag', 'title', 'date', 'time', 'body', 'photo', 'closedFrom', 'closedTo'])
         && request.resource.data.kind in ['news', 'event']
         && text(request.resource.data.title, 150)
         && request.resource.data.date is string && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
         && optText(request.resource.data, 'tag', 40) && optText(request.resource.data, 'time', 100) && optText(request.resource.data, 'body', 5000)
-        && photo(request.resource.data);
+        && photo(request.resource.data) && closure(request.resource.data);
       allow delete: if isStaff();
     }
     match /zones/{id} {
@@ -169,7 +172,7 @@ service cloud.firestore {
     }
 
     match /slots/{sid} {
-      allow read: if signedIn();
+      allow read: if true;   // only a headcount per slot, no names; the homepage shows how busy today is
       // Only ever changed together with the caller's own booking for this slot, by exactly its headcount, within 0..40.
       allow create, update: if signedIn()
         && request.resource.data.keys().hasOnly(['booked'])

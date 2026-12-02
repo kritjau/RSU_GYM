@@ -187,8 +187,12 @@ export function fakeQR(seed, n = 29) {
 }
 
 /* ---------- live open/closed text (homepage) ---------- */
-export function gymStatus(iso, mins) { // iso = Bangkok date, mins since midnight
+export function gymStatus(iso, mins, closedTo) { // iso = Bangkok date, mins since midnight, closedTo = last day of a posted closure covering today
   const open = hhmm(OPEN_MIN), close = hhmm(CLOSE_MIN);
+  if (closedTo >= iso) {
+    const next = nextOpenDay(addDays(closedTo, 1));
+    return { open: false, text: `ปิดชั่วคราวถึง ${fmtDate(closedTo, { day: 'numeric', month: 'short' })} · เปิด${fmtDate(next, { weekday: 'long', day: 'numeric', month: 'short' })} ${open} น.` };
+  }
   if (isOpenDay(iso) && mins >= OPEN_MIN && mins < CLOSE_MIN) return { open: true, text: `เปิดอยู่ตอนนี้ · ปิด ${close} น.` };
   if (isOpenDay(iso) && mins < OPEN_MIN) return { open: false, text: `ปิดอยู่ · เปิดวันนี้ ${open} น.` };
   const tomorrow = addDays(iso, 1), next = nextOpenDay(tomorrow);
@@ -199,6 +203,8 @@ export function gymStatus(iso, mins) { // iso = Bangkok date, mins since midnigh
 console.assert(gymStatus('2026-11-30', 13 * 60).open && !gymStatus('2026-11-30', 11 * 60).open && gymStatus('2026-11-30', 11 * 60).text.includes('เปิดวันนี้ 12:00'), 'gymStatus weekday');
 console.assert(!gymStatus('2026-12-02', 21 * 60).open && gymStatus('2026-12-02', 21 * 60).text.includes('พรุ่งนี้'), 'gymStatus after close');
 console.assert(gymStatus('2026-12-04', 22 * 60).text.includes('8 ธ.ค.'),'Fri 4 Dec: next open is Tue 8 Dec (weekend + substitution holiday)');
+console.assert(!gymStatus('2026-12-02', 13 * 60, '2026-12-07').open && gymStatus('2026-12-02', 13 * 60, '2026-12-07').text.includes('8 ธ.ค.'), 'closure 1–7 Dec: closed, reopens Tue 8 Dec');
+console.assert(gymStatus('2026-12-02', 13 * 60, '2026-12-01').open, 'a past closure is ignored');
 console.assert(gymStatus('2026-12-10', 13 * 60).text.startsWith('ปิดวันหยุด (วันรัฐธรรมนูญ)'), 'gymStatus on a public holiday');
 console.assert(addDays('2026-11-28', 3) === '2026-12-01' && nextOpenDay('2026-11-28') === '2026-11-30' && weekStart('2026-12-02') === '2026-11-30' && daysBetween('2026-11-28', '2026-12-28') === 30);
 // July 2026 starts on a Wednesday (2 blank cells, 5 weeks, ends Fri 31); Feb 2027 has 28 days; month math crosses the year

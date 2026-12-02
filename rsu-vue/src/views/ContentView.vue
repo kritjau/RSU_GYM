@@ -30,15 +30,16 @@ async function remove(col, x, reset, form) {
 }
 
 /* news & events */
-const blankPost = () => ({ id: null, kind: 'news', tag: '', title: '', date: today, time: '', body: '', photo: '' });
+const blankPost = () => ({ id: null, kind: 'news', tag: '', title: '', date: today, time: '', body: '', photo: '', closedFrom: '', closedTo: '' });
 const pf = reactive({ ...blankPost(), err: '', busy: false });
 const postTitle = ref(null);
 const resetPost = () => Object.assign(pf, blankPost(), { err: '' });
 async function editPost(p) { Object.assign(pf, blankPost(), p, { err: '' }); await nextTick(); postTitle.value.focus(); }
 async function savePost() {
-  const d = { kind: pf.kind, title: pf.title.trim(), date: pf.date, body: pf.body.trim(), ...(pf.photo ? { photo: pf.photo } : {}), ...(pf.kind === 'news' ? { tag: pf.tag.trim() } : { time: pf.time.trim() }) };
+  const d = { kind: pf.kind, title: pf.title.trim(), date: pf.date, body: pf.body.trim(), ...(pf.photo ? { photo: pf.photo } : {}), ...(pf.kind === 'news' ? { tag: pf.tag.trim() } : { time: pf.time.trim() }), ...(pf.kind === 'news' && (pf.closedFrom || pf.closedTo) ? { closedFrom: pf.closedFrom, closedTo: pf.closedTo } : {}) };
   if (!d.title) { pf.err = 'กรอกหัวข้อ'; return; }
   if (!DATE_RE.test(d.date)) { pf.err = 'เลือกวันที่'; return; }
+  if (d.closedFrom !== undefined && !(DATE_RE.test(d.closedFrom) && DATE_RE.test(d.closedTo) && d.closedFrom <= d.closedTo)) { pf.err = 'ใส่วันปิดยิมให้ครบทั้งวันเริ่มและวันสุดท้าย (วันสุดท้ายต้องไม่ก่อนวันเริ่ม)'; return; }
   if (await run(pf, () => saveContent('posts', pf.id, d), pf.id ? 'บันทึกการแก้ไขแล้ว' : 'เผยแพร่แล้ว')) resetPost();
 }
 
@@ -91,6 +92,11 @@ const importAll = () => run(imp, importDefaults, 'นำเข้าเนื้
               </div>
               <div class="field"><label for="p-title">หัวข้อ</label><input id="p-title" v-model="pf.title" required maxlength="150"></div>
               <div v-if="pf.kind === 'news'" class="field"><label for="p-tag">ป้าย</label><input id="p-tag" v-model="pf.tag" maxlength="40" list="p-tags" placeholder="เช่น Announcement, Closure"><datalist id="p-tags"><option value="Announcement"></option><option value="Closure"></option><option value="Health tips"></option></datalist></div>
+              <div v-if="pf.kind === 'news'" class="row2">
+                <div class="field"><label for="p-cfrom">ปิดยิมตั้งแต่ <span class="hint">(ไม่บังคับ)</span></label><input id="p-cfrom" v-model="pf.closedFrom" type="date" aria-describedby="p-chint"></div>
+                <div class="field"><label for="p-cto">ถึงวันที่</label><input id="p-cto" v-model="pf.closedTo" type="date" :min="pf.closedFrom || undefined" aria-describedby="p-chint"></div>
+              </div>
+              <p v-if="pf.kind === 'news'" id="p-chint" class="hint">ใส่เมื่อประกาศนี้คือการปิดยิมทั้งหมด ป้ายสถานะบนหน้าแรกจะขึ้นว่าปิดในช่วงนี้</p>
               <div v-else class="field"><label for="p-time">เวลาและสถานที่</label><input id="p-time" v-model="pf.time" maxlength="100" placeholder="เช่น 13:00–16:00 · Weight Zone"></div>
               <div class="field"><label for="p-body">รายละเอียด</label><textarea id="p-body" v-model="pf.body" rows="6" maxlength="5000"></textarea></div>
               <div class="field drop" :class="{ over: dragOver === 'pf' }" @dragover.prevent="dragOver = 'pf'" @dragleave.self="dragOver = null" @drop.prevent="setPhoto(pf, $event.dataTransfer.files[0])">
