@@ -100,7 +100,6 @@ const upcoming = computed(() => upcomingEvents(now.date).slice(0, 5));
           <p v-if="!booked.length" class="empty">วันนี้ไม่มีคลาสจอง เดินเข้ามาใช้ได้ทั้งวัน</p>
           <div class="legend"><span><i style="background:var(--sky-ink)"></i>Class booking (professor), people booked</span><span v-if="nowIn"><i style="background:var(--ink)"></i>Now</span></div>
         </template>
-        <p class="pro-cta">อาจารย์ RSU จองยิมสำหรับสอนรายวิชาได้ล่วงหน้า <RouterLink class="link" to="/booking">จองเวลา</RouterLink></p>
       </div>
     </section>
   
