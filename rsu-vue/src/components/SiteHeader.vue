@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { currentUser, isInsider, initials, signOut, TYPE_TH } from '../lib/app.js';
+import { currentUser, isInsider, initials, signOut, TYPE_TH, canViewAs, viewAs, setViewAs, VIEW_AS } from '../lib/app.js';
 import { cloud } from '../lib/cloud.js';
 import MemberEditDialog from './MemberEditDialog.vue';
 
@@ -17,6 +17,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', outside));
 function closeCard() { card.value = false; pill.value?.focus(); }
 watch(() => route.fullPath, () => { open.value = false; card.value = false; });
 function logout() { signOut(); router.push('/'); }
+function switchView(v) { setViewAs(v); router.push('/dashboard'); }   // /dashboard sends you to the dashboard for that role
 const edit = ref(null);
 function editProfile() { card.value = false; edit.value.open(currentUser.value); }
 const home = hash => ({ path: '/', hash });
@@ -48,8 +49,9 @@ const links = [[home('#center'), 'Equipment'], [home('#news'), 'News & Events'],
                 <dt>โทรศัพท์</dt><dd>{{ currentUser.phone || '—' }}</dd>
               </dl>
               <RouterLink class="btn btn-pink btn-block btn-sm" to="/dashboard">ไปที่แดชบอร์ด</RouterLink>
-              <button class="btn btn-line btn-block btn-sm" type="button" @click="editProfile">แก้ไขโปรไฟล์</button>
               <RouterLink v-if="cloud.staff" class="btn btn-line btn-block btn-sm" to="/counter">หน้าเจ้าหน้าที่</RouterLink>
+              <div v-if="canViewAs" class="field"><label for="view-as">ดูเว็บในฐานะ (ผู้ดูแลระบบ)</label><select id="view-as" :value="viewAs || ''" @change="switchView($event.target.value)"><option value="">บัญชีจริงของฉัน</option><option v-for="(label, k) in VIEW_AS" :key="k" :value="k">{{ label }}</option></select></div>
+              <button class="btn btn-line btn-block btn-sm" type="button" @click="editProfile">แก้ไขโปรไฟล์</button>
               <button class="btn btn-ghost btn-block btn-sm" type="button" @click="logout">ออกจากระบบ</button>
             </div>
           </div>

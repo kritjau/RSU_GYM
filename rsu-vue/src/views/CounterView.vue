@@ -22,7 +22,7 @@ const version = ref(0);                     // bumped after every write so the l
 const KIND_TH = { day: 'รายวัน', monthly: 'รายเดือน' };
 
 /* 1 · find member */
-const q = ref(''), selEmail = ref(null);
+const q = ref(''), selEmail = ref(null), popOpen = ref(false);   // results float over the page, like the profile card
 const searchInput = ref(null), payTitle = ref(null);
 const users = computed(() => firebaseEnabled ? cloudMembers.value ?? [] : (version.value, Object.values(allUsers())));
 const matches = computed(() => {
@@ -125,17 +125,21 @@ const passText = p => p.type === 'day' ? `รายวัน · ${fmtDate(p.from
           <div class="panel">
             <h2>1 · ค้นหาสมาชิก</h2>
             <template v-if="!member">
-              <div class="field">
-                <label for="c-search">ชื่อหรืออีเมล</label>
-                <input id="c-search" ref="searchInput" v-model="q" type="search" autocomplete="off" placeholder="เช่น somchai หรือ @gmail.com">
+              <div class="search" @focusin="popOpen = true" @focusout="e => { if (!e.currentTarget.contains(e.relatedTarget)) popOpen = false; }" @keydown.esc="popOpen = false">
+                <div class="field">
+                  <label for="c-search">ชื่อหรืออีเมล</label>
+                  <input id="c-search" ref="searchInput" v-model="q" type="search" autocomplete="off" placeholder="เช่น somchai หรือ @gmail.com" aria-controls="c-results" :aria-expanded="popOpen && !!q.trim()" @input="popOpen = true">
+                </div>
+                <div v-if="popOpen && q.trim()" id="c-results" class="search-pop">
+                  <div v-if="matches.length" class="chooser">
+                    <button v-for="u in matches" :key="u.email" type="button" :class="{ o: !isInsider(u) }" @click="pick(u)">
+                      <i>{{ initials(u.name) }}</i><span>{{ u.name }}<small>{{ u.email }} · {{ TYPE_TH[u.type] }}</small></span>
+                    </button>
+                  </div>
+                  <p v-else class="empty">ไม่พบสมาชิก "{{ q.trim() }}" · ให้ผู้ใช้สมัครบัญชีก่อน หรือขายบัตรรายวันแบบไม่มีบัญชีตามเดิม</p>
+                </div>
               </div>
-              <div v-if="matches.length" class="chooser">
-                <button v-for="u in matches" :key="u.email" type="button" :class="{ o: !isInsider(u) }" @click="pick(u)">
-                  <i>{{ initials(u.name) }}</i><span>{{ u.name }}<small>{{ u.email }} · {{ TYPE_TH[u.type] }}</small></span>
-                </button>
-              </div>
-              <p v-else-if="q.trim()" class="empty">ไม่พบสมาชิก "{{ q.trim() }}" · ให้ผู้ใช้สมัครบัญชีก่อน หรือขายบัตรรายวันแบบไม่มีบัญชีตามเดิม</p>
-              <p v-else-if="loadingMembers" class="hint" role="status">กำลังโหลดรายชื่อสมาชิก…</p>
+              <p v-if="loadingMembers" class="hint" role="status">กำลังโหลดรายชื่อสมาชิก…</p>
               <p v-else class="hint">พิมพ์ชื่อหรืออีเมลของสมาชิก</p>
             </template>
             <template v-else>

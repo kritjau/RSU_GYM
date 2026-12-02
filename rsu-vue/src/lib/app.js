@@ -71,9 +71,22 @@ export function saveUser(u) { const extra = store.get('rsu-users') || {}; extra[
 // ?u= on first load is a fallback for browsers that block storage. Demo only: a real session is a secure cookie.
 const sessionEmail = ref(store.get('rsu-session') || new URLSearchParams(location.search).get('u'));
 // With Firebase: the signed-in Google account's Firestore profile. Demo: the picked demo account.
-export const currentUser = computed(() => firebaseEnabled ? cloud.profile : (usersVersion.value, sessionEmail.value && allUsers()[sessionEmail.value]) || null);
+const realUser = computed(() => firebaseEnabled ? cloud.profile : (usersVersion.value, sessionEmail.value && allUsers()[sessionEmail.value]) || null);
+
+/* "View as": admins preview the site as another kind of member. Display only: Firestore still checks the real
+   account, so e.g. booking as a pretend professor works only if the real account is one. */
+export const VIEW_AS = { rsu_student: 'นักศึกษา RSU', professor: 'อาจารย์ (จองยิมได้)', outsider: 'บุคคลภายนอก' };
+export const canViewAs = computed(() => firebaseEnabled && cloud.role === 'admin');
+export const viewAs = ref(store.get('rsu-view-as'));
+export function setViewAs(v) { if (v) store.set('rsu-view-as', v); else store.del('rsu-view-as'); viewAs.value = v || null; }
+export const asRole = (u, r) => r === 'professor'
+  ? { ...u, type: 'rsu_staff', booker: { kind: 'professor', status: 'active', faculty: u.booker?.faculty || '—', subjects: u.booker?.subjects?.length ? u.booker.subjects : ['—'] } }
+  : { ...u, type: r, booker: null };
+console.assert(asRole({ type: 'rsu_staff', booker: { kind: 'professor' } }, 'outsider').booker === null && asRole({ type: 'outsider' }, 'professor').type === 'rsu_staff' && asRole({ type: 'outsider' }, 'professor').booker.status === 'active', 'asRole');
+export const viewingAs = computed(() => canViewAs.value && VIEW_AS[viewAs.value] ? viewAs.value : null);
+export const currentUser = computed(() => realUser.value && viewingAs.value ? asRole(realUser.value, viewingAs.value) : realUser.value);
 export function signIn(email) { store.set('rsu-session', email); sessionEmail.value = email; }
-export function signOut() { store.del('rsu-session'); sessionEmail.value = null; googleSignOut().catch(() => {}); }
+export function signOut() { setViewAs(null); store.del('rsu-session'); sessionEmail.value = null; googleSignOut().catch(() => {}); }
 
 export function isInsider(u) { return !!u && u.type !== 'outsider'; }
 export function detectType(email) { return email.trim().toLowerCase().endsWith(RSU_DOMAIN) ? 'insider' : 'outsider'; }
