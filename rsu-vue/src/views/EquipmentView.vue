@@ -3,7 +3,7 @@ import { computed, watch, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
 import { site } from '../lib/content.js';
 
-// Every equipment zone with its full list. /equipment#z-<id> jumps to one zone (from "See list" on the home page).
+// Every equipment zone with its full list. /equipment#z-<id> jumps to one zone (from an equipment card on the home page).
 const route = useRoute();
 const zones = computed(() => [...(site.zones ?? [])].sort((a, b) => a.order - b.order));
 const items = z => (z.items || '').split('\n').map(s => s.trim()).filter(Boolean);

@@ -132,7 +132,6 @@ header { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 50; back
 .zones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
 .card { display: grid; gap: 0.875rem; align-content: start; text-decoration: none; min-width: 0; }   /* align-content: titles line up across a row */
 .card p { color: var(--muted); font-size: 0.9375rem; text-wrap: pretty; }
-.card .more { font: 700 0.8125rem/1 var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--sky-ink); }
 .card:hover h3 { color: var(--sky-ink); }
 @media (max-width: 900px) { .zones { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 540px) { .zones { grid-template-columns: 1fr 1fr; gap: 1.5rem .75rem; } .zones .card { gap: .5rem; } .zones h3 { font-size: 1rem; } .zones .card p { font-size: .8125rem; } }

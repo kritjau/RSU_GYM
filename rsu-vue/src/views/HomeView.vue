@@ -75,7 +75,7 @@ const upcoming = computed(() => upcomingEvents(now.date).slice(0, 5));
         </div>
         <p v-if="site.zones === null" class="empty" role="status">กำลังโหลด…</p>
         <div class="zones">
-          <RouterLink v-for="z in zones" :key="z.id" class="card" :aria-label="z.title" :to="{ path: '/equipment', hash: `#z-${z.id}` }"><img v-if="z.photo" class="ph" :src="z.photo" alt="" loading="lazy"><div v-else class="ph" :data-label="`Photo: ${z.title}`"></div><h3>{{ z.title }}</h3><p>{{ z.summary }}</p><span class="more">See list</span></RouterLink>
+          <RouterLink v-for="z in zones" :key="z.id" class="card" :aria-label="z.title" :to="{ path: '/equipment', hash: `#z-${z.id}` }"><img v-if="z.photo" class="ph" :src="z.photo" alt="" loading="lazy"><div v-else class="ph" :data-label="`Photo: ${z.title}`"></div><h3>{{ z.title }}</h3><p>{{ z.summary }}</p></RouterLink>
         </div>
       </div>
     </section>
