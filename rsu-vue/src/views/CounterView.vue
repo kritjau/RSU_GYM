@@ -120,7 +120,7 @@ const passText = p => p.type === 'day' ? `รายวัน · ${fmtDate(p.from
     <section class="band tight tinted">
       <div class="wrap"><StaffNav /></div>
       <div v-if="loadErr" class="wrap"><div class="notice warn" role="alert" style="margin-bottom:1.5rem">{{ loadErr }}</div></div>
-      <div class="wrap acct">
+      <div class="wrap acct even">
         <div class="acct-col">
           <div class="panel">
             <h2>1 · ค้นหาสมาชิก</h2>

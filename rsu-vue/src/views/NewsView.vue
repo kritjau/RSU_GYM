@@ -31,14 +31,14 @@ const events = computed(() => upcomingEvents(today));
         <p v-if="loading" class="empty" role="status">กำลังโหลด…</p>
 
         <template v-else-if="route.params.id">
-          <article v-if="post" style="display:grid;gap:1.25rem;max-width:44rem">
+          <article v-if="post" class="post">
             <img v-if="post.photo" class="ph" :src="post.photo" :alt="post.title" style="filter:none">
             <span class="chip">{{ post.kind === 'event' ? 'Event' : post.tag || 'News' }}</span>
             <p v-if="post.body" style="white-space:pre-line">{{ post.body }}</p>
             <p v-else class="empty">ยังไม่มีรายละเอียดเพิ่มเติม สอบถามได้ที่เคาน์เตอร์ศูนย์ฟิตเนส</p>
           </article>
           <p v-else class="empty">ไม่พบข่าวนี้ อาจถูกลบไปแล้ว</p>
-          <RouterLink class="link" style="justify-self:start" to="/news">← ข่าวทั้งหมด</RouterLink>
+          <div class="post"><RouterLink class="link" style="justify-self:start" to="/news">← ข่าวทั้งหมด</RouterLink></div>
         </template>
 
         <template v-else>

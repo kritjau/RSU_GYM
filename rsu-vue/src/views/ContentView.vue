@@ -83,7 +83,7 @@ const importAll = () => run(imp, importDefaults, 'นำเข้าเนื้
             <p v-if="imp.err" class="error" role="alert">{{ imp.err }}</p>
           </div>
 
-          <div class="acct">
+          <div class="acct even">
             <form class="panel" novalidate @submit.prevent="savePost">
               <div class="panel-head"><h2 ref="postTitle" tabindex="-1">{{ pf.id ? 'แก้ไขข่าว / กิจกรรม' : 'เพิ่มข่าว / กิจกรรม' }}</h2></div>
               <div class="row2">
@@ -130,7 +130,7 @@ const importAll = () => run(imp, importDefaults, 'นำเข้าเนื้
             </div>
           </div>
 
-          <div class="acct">
+          <div class="acct even">
             <form class="panel" novalidate @submit.prevent="saveZone">
               <div class="panel-head"><h2 ref="zoneTitle" tabindex="-1">{{ zf.id ? 'แก้ไขโซนอุปกรณ์' : 'เพิ่มโซนอุปกรณ์' }}</h2></div>
               <div class="row2">
