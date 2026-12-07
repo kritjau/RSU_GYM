@@ -3,8 +3,8 @@ import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import MemberEditDialog from '../components/MemberEditDialog.vue';
 import { firebaseEnabled } from '../lib/firebase.js';
-import { cloud, cloudState, requestProfessorAccess } from '../lib/cloud.js';
-import { currentUser, signOut, saveUser, getState, isInsider, canRequestBooking, isProfessor, passStatus, fmtLeft, CLOSE_MIN, price, baht, fmtDate, hhmm, daysBetween, bkkNow, fakeQR, toast, TYPE_LABEL, TYPE_TH } from '../lib/app.js';
+import { cloud, cloudState, requestProfessorAccess, updateCourses, updateBooking, cancelBooking } from '../lib/cloud.js';
+import { currentUser, signOut, saveUser, saveState, getState, isInsider, canRequestBooking, isProfessor, passStatus, fmtLeft, CLOSE_MIN, price, baht, fmtDate, hhmm, daysBetween, bkkNow, fakeQR, toast, TYPE_LABEL, TYPE_TH } from '../lib/app.js';
 
 const router = useRouter();
 // route guard guarantees a signed-in user; `?? {}` covers the moment between sign-out and leaving the page
@@ -64,6 +64,51 @@ async function sendRequest() {
     else saveUser({ ...user.value, booker });
     req.value.close(); toast('เปิดสิทธิ์จองแล้ว จองเวลาได้ทันที');
   } catch (e) { rq.err = e.message; } finally { rq.busy = false; }
+}
+
+/* a professor's own course list: add, rename (upcoming classes follow), remove (upcoming classes are cancelled) */
+const cr = reactive({ add: '', editing: -1, text: '', err: '', busy: false });
+const normCode = s => s.trim().toUpperCase().replace(/\s+/g, ' ');
+const upcomingOf = code => { const now = bkkNow(); return state.bookings.filter(x => x.status === 'confirmed' && x.purpose === code && (x.date > now.date || (x.date === now.date && x.slot > now.mins))); };
+function checkCode(code, except = -1) {
+  if (!code) return 'กรอกรหัสวิชา';
+  if (code.length > 20) return 'รหัสวิชายาวได้ไม่เกิน 20 ตัวอักษร';
+  if (prof.value.subjects.some((c, i) => c === code && i !== except)) return 'มีวิชานี้อยู่แล้ว';
+  return '';
+}
+async function saveCourses(list, after = async () => {}) {
+  cr.busy = true; cr.err = '';
+  try {
+    if (firebaseEnabled) await updateCourses(list);
+    else saveUser({ ...user.value, booker: { ...user.value.booker, subjects: list } });
+    await after();
+    if (!firebaseEnabled) saveState(user.value, state);
+    return true;
+  } catch (e) { cr.err = e.message; return false; } finally { cr.busy = false; }
+}
+async function addCourse() {
+  const code = normCode(cr.add), bad = checkCode(code) || (prof.value.subjects.length >= 10 ? 'ใส่รายวิชาได้ไม่เกิน 10 วิชา' : '');
+  if (bad) { cr.err = bad; return; }
+  if (await saveCourses([...prof.value.subjects, code])) { cr.add = ''; toast(`เพิ่ม ${code} แล้ว`); }
+}
+function startRename(i) { cr.editing = i; cr.text = prof.value.subjects[i]; cr.err = ''; }
+async function rename(i) {
+  const old = prof.value.subjects[i], code = normCode(cr.text), bad = checkCode(code, i);
+  if (bad) { cr.err = bad; return; }
+  if (code === old) { cr.editing = -1; return; }
+  const moving = upcomingOf(old), list = prof.value.subjects.map((c, j) => j === i ? code : c);
+  // the new code must be on the list before the classes can move to it (firestore.rules checks purpose against it)
+  if (await saveCourses(list, async () => { for (const x of moving) { if (firebaseEnabled) await updateBooking(x, { purpose: code }); else x.purpose = code; } })) {
+    cr.editing = -1; toast(`เปลี่ยนเป็น ${code} แล้ว${moving.length ? ` · คลาสที่จะถึง ${moving.length} ครั้งเปลี่ยนตาม` : ''}`);
+  }
+}
+async function removeCourse(i) {
+  const code = prof.value.subjects[i], going = upcomingOf(code);
+  if (prof.value.subjects.length === 1) { cr.err = 'ต้องมีอย่างน้อย 1 วิชา เพิ่มวิชาใหม่ก่อนแล้วค่อยลบ'; return; }
+  if (!confirm(going.length ? `ลบ ${code}? คลาสที่จองไว้ ${going.length} ครั้งจะถูกยกเลิก` : `ลบ ${code} ออกจากรายวิชาของคุณ?`)) return;
+  // cancel first, while the course is still on the list
+  try { for (const x of going) { if (firebaseEnabled) await cancelBooking(x); else x.status = 'cancelled'; } } catch (e) { cr.err = e.message; return; }
+  if (await saveCourses(prof.value.subjects.filter((_, j) => j !== i))) toast(`ลบ ${code} แล้ว${going.length ? ` · ยกเลิก ${going.length} คลาส` : ''}`);
 }
 
 function logout() { signOut(); router.push('/'); }
@@ -212,8 +257,33 @@ const tabs = computed(() => [
               </template>
               <template v-else-if="prof.status === 'active'">
                 <div class="panel-head"><h2>จองพื้นที่สำหรับสอน</h2><span class="badge ok">อนุมัติแล้ว</span></div>
-                <p class="hint">อาจารย์ · {{ prof.faculty }} · {{ prof.subjects.join(', ') }}</p>
+                <p class="hint">อาจารย์ · {{ prof.faculty }}</p>
                 <RouterLink class="btn btn-pink" to="/booking">จองเวลา / การจองของฉัน</RouterLink>
+                <div class="courses">
+                  <h3>รายวิชาของฉัน <span class="hint">({{ prof.subjects.length }}/10)</span></h3>
+                  <ul>
+                    <li v-for="(c, i) in prof.subjects" :key="c">
+                      <form v-if="cr.editing === i" class="row" novalidate @submit.prevent="rename(i)">
+                        <input v-model="cr.text" :aria-label="`รหัสวิชาใหม่แทน ${c}`" maxlength="20">
+                        <button class="btn btn-pink btn-sm" type="submit" :disabled="cr.busy">บันทึก</button>
+                        <button class="btn btn-ghost btn-sm" type="button" @click="cr.editing = -1">ยกเลิก</button>
+                      </form>
+                      <template v-else>
+                        <b>{{ c }}</b>
+                        <span class="row" style="gap:.375rem">
+                          <button class="btn btn-ghost btn-sm" type="button" :aria-label="`แก้ไข ${c}`" :disabled="cr.busy" @click="startRename(i)">แก้ไข</button>
+                          <button class="btn btn-ghost btn-sm" type="button" :aria-label="`ลบ ${c}`" :disabled="cr.busy" @click="removeCourse(i)">ลบ</button>
+                        </span>
+                      </template>
+                    </li>
+                  </ul>
+                  <form class="row" novalidate @submit.prevent="addCourse">
+                    <input v-model="cr.add" aria-label="รหัสวิชาใหม่" placeholder="เช่น EXS 210" maxlength="20">
+                    <button class="btn btn-line btn-sm" type="submit" :disabled="cr.busy || prof.subjects.length >= 10">เพิ่มวิชา</button>
+                  </form>
+                  <p v-if="cr.err" class="error" role="alert">{{ cr.err }}</p>
+                  <p class="hint">เปลี่ยนรหัสวิชา: คลาสที่จองไว้เปลี่ยนตาม · ลบวิชา: คลาสที่จะถึงของวิชานั้นถูกยกเลิก</p>
+                </div>
               </template>
               <template v-else-if="prof.status === 'suspended'">
                 <div class="panel-head"><h2>จองพื้นที่สำหรับสอน</h2><span class="badge no">ระงับอยู่</span></div>

@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import { currentUser, isInsider, viewingAs } from './lib/app.js';
+import { currentUser, isInsider, viewingAs, staffMode, setStaffMode } from './lib/app.js';
 import HomeView from './views/HomeView.vue';
 import { firebaseEnabled } from './lib/firebase.js';
 import { cloud, cloudReady } from './lib/cloud.js';
@@ -42,8 +42,9 @@ router.beforeEach(async to => {
   // ?next= brings them back to the page they asked for after signing in
   if (to.meta.auth && !currentUser.value) return { path: '/login', hash: firebaseEnabled && cloud.user ? '#signup' : '', query: { next: to.fullPath } };
   if (to.meta.staff && !cloud.staff) return cloud.user || currentUser.value ? '/' : { path: '/login', query: { next: to.fullPath } };
-  // staff only get the staff area; admins previewing a role (View as) see the member site
-  if (cloud.staff && !viewingAs.value && !to.meta.staff && to.path !== '/privacy') return '/staff/counter';
+  if (to.meta.staff && !staffMode.value) setStaffMode(true);   // opening a staff page = back to staff mode
+  // staff mode keeps staff in the staff area; "หน้าสมาชิก" (member mode) or an admin's View as opens the member site
+  if (cloud.staff && staffMode.value && !viewingAs.value && !to.meta.staff && to.path !== '/privacy') return '/staff/counter';
   if (to.meta.guestOnly && currentUser.value) return '/dashboard';
   if ('rsu' in to.meta && to.meta.rsu !== isInsider(currentUser.value)) return myDashboard();   // can't open the other group's dashboard
 });

@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { firebaseEnabled } from '../lib/firebase.js';
 import { watchMembers, watchBookingsOn, SLOT_CAPACITY } from '../lib/cloud.js';
-import { allUsers, getState, bkkNow, addDays, nextOpenDay, fmtDate, hhmm, holidayName, isOpenDay, SLOT_LEN, SLOT_STARTS } from '../lib/app.js';
+import { CLASS_KIND as KIND, allUsers, getState, bkkNow, addDays, nextOpenDay, fmtDate, hhmm, holidayName, isOpenDay, SLOT_LEN, BOOK_STARTS } from '../lib/app.js';
 import StaffNav from '../components/StaffNav.vue';
 
 // Staff-only. Who booked which slot on a day. Demo: bookings of the browser's demo accounts.
@@ -25,7 +25,7 @@ const loading = computed(() => firebaseEnabled && (!cloudBookings.value || !clou
 const bookings = computed(() => firebaseEnabled
   ? (cloudBookings.value ?? []).map(b => ({ ...b, who: cloudMembers.value?.find(m => m.uid === b.uid) }))
   : Object.values(allUsers()).flatMap(u => getState(u).bookings.filter(b => b.date === day.value).map(b => ({ ...b, who: u }))));
-const slots = computed(() => SLOT_STARTS.map(s => {
+const slots = computed(() => BOOK_STARTS.map(s => {   // 08:00–18:00 starts, mornings included
   const list = bookings.value.filter(b => b.slot === s).sort((a, b) => (a.status === 'cancelled') - (b.status === 'cancelled'));
   return { s, list, booked: list.filter(b => b.status === 'confirmed').reduce((a, b) => a + b.headcount, 0) };
 }));
@@ -69,7 +69,7 @@ const shift = n => { day.value = addDays(day.value, n); };
                   <tbody>
                     <tr v-for="b in x.list" :key="b.id" :style="b.status === 'cancelled' ? 'color:var(--muted)' : ''">
                       <td>{{ b.who?.name ?? 'ไม่พบบัญชี' }}<br><span class="hint">{{ b.who?.email }}{{ b.who?.phone ? ' · ' + b.who.phone : '' }}</span></td>
-                      <td>{{ b.purpose }}</td>
+                      <td>{{ b.purpose }}{{ b.section ? ' · sec ' + b.section : '' }}<br><span class="hint">{{ KIND[b.kind] ?? KIND.practice }}{{ b.series ? ' · ทุกสัปดาห์' : '' }}{{ b.note ? ' · ' + b.note : '' }}</span></td>
                       <td class="r">{{ b.headcount }}</td>
                       <td><span class="badge" :class="b.status === 'confirmed' ? 'ok' : 'no'">{{ b.status === 'confirmed' ? 'ยืนยัน' : 'ยกเลิกแล้ว' }}</span></td>
                     </tr>

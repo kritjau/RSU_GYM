@@ -2,7 +2,7 @@
 import { ref, reactive, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { allUsers, saveUser, signIn, isInsider, detectType, initials, baht, toast, FULL_PRICE } from '../lib/app.js';
-import { firebaseEnabled, googleAuthEnabled, googleSignIn, googleSignOut } from '../lib/firebase.js';
+import { firebaseEnabled, googleAuthEnabled, googleSignIn, googleSignOut, setDemoMode } from '../lib/firebase.js';
 import { cloud, createProfile, profileFor } from '../lib/cloud.js';
 
 const router = useRouter();
@@ -148,6 +148,7 @@ async function signup() {
               <p class="hint">นักศึกษา · บุคลากร · อาจารย์ · บุคคลภายนอก · เจ้าหน้าที่ · ผู้ดูแลระบบ</p>
             </template>
             <p v-if="firebaseEnabled" class="hint">สมาชิกเข้าสู่ระบบด้วยบัญชี Google · คน RSU ใช้อีเมล @rsu.ac.th เพื่อรับราคา RSU</p>
+            <p v-if="firebaseEnabled" class="hint">อยากลองดูก่อน? <button class="link" type="button" @click="setDemoMode(true)">ลองใช้งานเดโม (บัญชีตัวอย่างทุกบทบาท)</button></p>
             <div v-if="!googleAuthEnabled" class="divider">หรือใช้อีเมล</div>
             <form v-if="!googleAuthEnabled" novalidate style="display:grid;gap:0.875rem" @submit.prevent="login">
               <div class="field"><label for="li-email">อีเมล</label><input id="li-email" v-model="li.email" type="email" name="email" autocomplete="email" required placeholder="name@rsu.ac.th"></div>

@@ -106,15 +106,24 @@ export async function setProfessorStatus(uid, status) {
 /* ---------- bookings: a booking and its slot counter change together, in one transaction ---------- */
 const slotId = (date, slot) => `${date}_${slot}`;
 
-// Live headcount for the given day's slots: calls cb({ [slotStart]: booked }). Returns an unsubscribe function.
-export async function watchSlots(date, starts, cb, onError) {
+// Live headcount for several days' slots: calls cb({ [date]: { [slotStart]: booked } }). Returns an unsubscribe function.
+// One query: Firestore allows up to 30 ids in an 'in' filter, so a week (7 days x 4 slots) fits.
+export async function watchSlotsMany(dates, starts, cb, onError) {
   const { db, f } = await fb();
-  return f.onSnapshot(f.query(f.collection(db, 'slots'), f.where(f.documentId(), 'in', starts.map(s => slotId(date, s)))),
-    s => cb(Object.fromEntries(starts.map(st => [st, s.docs.find(d => d.id === slotId(date, st))?.data().booked ?? 0]))),
-    e => { console.error(e); onError?.(LOAD_ERROR); });
+  const ids = dates.flatMap(d => starts.map(s => slotId(d, s)));
+  // an 'in' filter takes at most 30 ids, and a week of 6 slots is 42: one listener per chunk, merged
+  const chunks = []; for (let i = 0; i < ids.length; i += 30) chunks.push(ids.slice(i, i + 30));
+  const got = {}, ready = new Set();
+  const emit = () => { if (ready.size === chunks.length) cb(Object.fromEntries(dates.map(d => [d, Object.fromEntries(starts.map(st => [st, got[slotId(d, st)] ?? 0]))]))); };
+  const stops = chunks.map((chunk, i) => f.onSnapshot(f.query(f.collection(db, 'slots'), f.where(f.documentId(), 'in', chunk)),
+    s => { for (const id of chunk) delete got[id]; for (const d of s.docs) got[d.id] = d.data().booked; ready.add(i); emit(); },
+    e => { console.error(e); onError?.(LOAD_ERROR); }));
+  return () => stops.forEach(stop => stop());
 }
+export const watchSlots = (date, starts, cb, onError) => watchSlotsMany([date], starts, m => cb(m[date]), onError);
 
-export async function book({ date, slot, headcount, purpose }) {
+// details: { purpose (course), section, kind, note, series } — all written every time, so a rebooked slot never keeps old details
+export async function book({ date, slot, headcount, purpose, section = '', kind = 'practice', note = '', series = '' }) {
   const { db, f } = await fb();
   const uid = cloud.user.uid, sid = slotId(date, slot);
   const slotRef = f.doc(db, 'slots', sid), bookingRef = f.doc(db, 'bookings', `${uid}_${sid}`);
@@ -125,8 +134,9 @@ export async function book({ date, slot, headcount, purpose }) {
       if (booked + headcount > SLOT_CAPACITY) throw Object.assign(new Error(`เหลือที่ว่าง ${SLOT_CAPACITY - booked} คน`), { userMessage: true });
       if (b.exists() && b.data().status === 'confirmed') throw Object.assign(new Error('คุณจองรอบนี้ไว้แล้ว'), { userMessage: true });
       tx.set(slotRef, { booked: booked + headcount });
-      if (b.exists()) tx.update(bookingRef, { status: 'confirmed', headcount, purpose });
-      else tx.set(bookingRef, { uid, date, slot, headcount, purpose, status: 'confirmed', createdAt: f.serverTimestamp() });
+      const details = { headcount, purpose, section, kind, note, series };
+      if (b.exists()) tx.update(bookingRef, { status: 'confirmed', ...details });
+      else tx.set(bookingRef, { uid, date, slot, ...details, status: 'confirmed', createdAt: f.serverTimestamp() });
     });
   } catch (e) { throw friendly(e); }
 }
@@ -142,6 +152,34 @@ export async function cancelBooking(booking) {
       tx.update(bookingRef, { status: 'cancelled' });
     });
   } catch (e) { throw friendly(e); }
+}
+
+// Edit a booked class (course, section, kind, note, headcount). A headcount change moves the slot counter in the same transaction.
+export async function updateBooking(booking, changes) {
+  const { db, f } = await fb();
+  const slotRef = f.doc(db, 'slots', slotId(booking.date, booking.slot)), bookingRef = f.doc(db, 'bookings', booking.id);
+  try {
+    await f.runTransaction(db, async tx => {
+      const [s, b] = [await tx.get(slotRef), await tx.get(bookingRef)];
+      if (!b.exists() || b.data().status !== 'confirmed') throw Object.assign(new Error('การจองนี้ถูกยกเลิกแล้ว'), { userMessage: true });
+      const delta = (changes.headcount ?? b.data().headcount) - b.data().headcount, booked = s.data()?.booked ?? 0;
+      if (booked + delta > SLOT_CAPACITY) throw Object.assign(new Error(`เหลือที่ว่าง ${SLOT_CAPACITY - booked} คน`), { userMessage: true });
+      if (delta) tx.update(slotRef, { booked: booked + delta });
+      tx.update(bookingRef, changes);
+    });
+  } catch (e) { throw friendly(e); }
+}
+// Take finished/cancelled classes off my list. Staff still see them.
+export async function hideBookings(list) {
+  const { db, f } = await fb();
+  const batch = f.writeBatch(db);
+  for (const x of list) batch.update(f.doc(db, 'bookings', x.id), { hidden: true });
+  try { await batch.commit(); } catch (e) { throw friendly(e); }
+}
+// A professor's own course list (1–10 course codes).
+export async function updateCourses(subjects) {
+  const { db, f } = await fb();
+  try { await f.updateDoc(f.doc(db, 'members', cloud.user.uid), { 'booker.subjects': subjects }); } catch (e) { throw friendly(e); }
 }
 
 /* ---------- admin: roles by email ---------- */

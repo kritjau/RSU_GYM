@@ -11,6 +11,10 @@ export const FULL_PRICE = reactive({ day: 60, monthly: 600 });   // defaults; ad
 export const OPEN_MIN = 12 * 60, CLOSE_MIN = 21 * 60;  // Mon–Fri 12:00–21:00, closed weekends and public holidays
 export const SLOT_LEN = 120;                           // professor booking slots; starts must match firestore.rules
 export const SLOT_STARTS = Array.from({ length: Math.floor((CLOSE_MIN - OPEN_MIN) / SLOT_LEN) }, (_, i) => OPEN_MIN + i * SLOT_LEN);   // 12:00, 14:00, 16:00, 18:00
+// Professors can also teach in the morning, before the gym opens to members: 08:00 … 18:00. Must match firestore.rules.
+export const BOOK_OPEN_MIN = 8 * 60;
+export const BOOK_STARTS = Array.from({ length: Math.floor((CLOSE_MIN - BOOK_OPEN_MIN) / SLOT_LEN) }, (_, i) => BOOK_OPEN_MIN + i * SLOT_LEN);
+console.assert(BOOK_STARTS.join() === '480,600,720,840,960,1080', 'BOOK_STARTS');
 export const MONTHLY_DAYS = 30;                        // Q-11 default
 export const TYPE_LABEL = { rsu_student: 'RSU Student', rsu_staff: 'RSU Staff', outsider: 'Outsider' };
 export const TYPE_TH = { rsu_student: 'นักศึกษา RSU', rsu_staff: 'บุคลากร RSU', outsider: 'บุคคลภายนอก' };
@@ -29,6 +33,8 @@ const DEMO_USERS = {
 
 // Booking the facility is for professors only, and professors are RSU staff accounts.
 export const canRequestBooking = u => u?.type === 'rsu_staff';
+// class types a professor picks when booking; keys must match firestore.rules
+export const CLASS_KIND = { lecture: 'บรรยาย', practice: 'ปฏิบัติ', exam: 'สอบ', makeup: 'สอนชดเชย' };
 export const isProfessor = u => canRequestBooking(u) && u.booker?.kind === 'professor';
 
 /* ---------- storage (wrapped: storage can be missing or throw) ---------- */
@@ -95,7 +101,11 @@ export const currentUser = computed(() => realUser.value && viewingAs.value ? as
 // (sync, so the router guard right after signIn already sees it)
 if (!firebaseEnabled) watchEffect(() => { cloud.role = demoRoles.value[realUser.value?.email]?.role ?? null; cloud.staff = !!cloud.role; }, { flush: 'sync' });
 export function signIn(email) { store.set('rsu-session', email); sessionEmail.value = email; }
-export function signOut() { setViewAs(null); store.del('rsu-session'); sessionEmail.value = null; googleSignOut().catch(() => {}); }
+/* Accounts that are both a member and staff use one area at a time: staff area (default after login) or member pages
+   as themselves. Opening any /staff page switches back to staff mode (router.js). */
+export const staffMode = ref(store.get('rsu-staff-mode') !== false);
+export function setStaffMode(on) { store.set('rsu-staff-mode', on); staffMode.value = on; }
+export function signOut() { setViewAs(null); setStaffMode(true); store.del('rsu-session'); sessionEmail.value = null; googleSignOut().catch(() => {}); }
 
 export function isInsider(u) { return !!u && u.type !== 'outsider'; }
 export function detectType(email) { return email.trim().toLowerCase().endsWith(RSU_DOMAIN) ? 'insider' : 'outsider'; }

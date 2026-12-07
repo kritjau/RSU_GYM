@@ -3,7 +3,7 @@ rules_version = '2';
 // RSU Fitness Center — who can read and write what.
 // Members sign in with Google (Firebase Auth). Roles live in /roles/{email}: 'staff' (counter, professor access) or
 // 'admin' (staff + manages roles). Admins add roles on /admin; the very first admin is added in the Firebase console.
-// Keep CAPACITY (40) and the slot start times in sync with src/views/BookingView.vue and OPEN_MIN in src/lib/app.js.
+// Keep CAPACITY (40) and the slot start times (BOOK_STARTS) in sync with src/lib/cloud.js and src/lib/app.js.
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -68,7 +68,12 @@ service cloud.firestore {
             || resource.data.type in ['rsu_student', 'rsu_staff'] && text(request.resource.data.rsuId, 20))
         && (!('phone' in request.resource.data) || request.resource.data.phone is string && request.resource.data.phone.size() <= 30)
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['booker'])
-            || resource.data.booker == null && validBookerRequest(request.resource.data.booker, resource.data.type)));
+            || resource.data.booker == null && validBookerRequest(request.resource.data.booker, resource.data.type)
+            // a professor keeps their own course list (1–10 courses); kind and status stay as staff left them
+            || resource.data.booker != null && request.resource.data.booker != null
+               && request.resource.data.booker.diff(resource.data.booker).affectedKeys().hasOnly(['subjects'])
+               && request.resource.data.booker.subjects is list
+               && request.resource.data.booker.subjects.size() > 0 && request.resource.data.booker.subjects.size() <= 10));
       allow delete: if false;
     }
 
@@ -138,9 +143,14 @@ service cloud.firestore {
     function bookedAfter(sid) { return getAfter(slotRef(sid)).data.booked; }
     function validBookingFields(d) {
       return d.date is string && d.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
-        && d.slot in [720, 840, 960, 1080]
+        && d.slot in [480, 600, 720, 840, 960, 1080]   // 08:00–18:00 starts; mornings are for professors only
         && d.headcount is int && d.headcount >= 1 && d.headcount <= 40
-        && d.purpose in memberDoc(me()).booker.subjects;
+        && d.purpose in memberDoc(me()).booker.subjects
+        // class details; optional so bookings made before they existed stay valid
+        && d.get('section', '') is string && d.get('section', '').size() <= 20
+        && d.get('kind', 'practice') in ['lecture', 'practice', 'exam', 'makeup']
+        && d.get('note', '') is string && d.get('note', '').size() <= 200
+        && d.get('series', '') is string && d.get('series', '').size() <= 60;
     }
 
     match /bookings/{bid} {
@@ -148,7 +158,7 @@ service cloud.firestore {
       allow get: if signedIn() && (bid.matches(me() + '_.*') || isStaff());
       allow list: if signedIn() && (resource.data.uid == me() || isStaff());
       allow create: if signedIn() && approvedProfessor()
-        && request.resource.data.keys().hasOnly(['uid', 'date', 'slot', 'headcount', 'purpose', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'date', 'slot', 'headcount', 'purpose', 'section', 'kind', 'note', 'series', 'status', 'createdAt'])
         && request.resource.data.uid == me()
         && validBookingFields(request.resource.data)
         && bid == me() + '_' + request.resource.data.date + '_' + string(request.resource.data.slot)
@@ -156,8 +166,17 @@ service cloud.firestore {
         && bookedAfter(request.resource.data.date + '_' + string(request.resource.data.slot))
            == bookedBefore(request.resource.data.date + '_' + string(request.resource.data.slot)) + request.resource.data.headcount;
       allow update: if signedIn() && resource.data.uid == me()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'headcount', 'purpose'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'headcount', 'purpose', 'section', 'kind', 'note', 'series', 'hidden'])
         && (
+          // remove a finished or cancelled class from my list (staff still see it)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden']) && request.resource.data.hidden == true
+          // edit a class that is still booked: details, or the headcount with the slot counter moving by the difference
+          || (resource.data.status == 'confirmed' && request.resource.data.status == 'confirmed' && approvedProfessor()
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['series', 'hidden'])
+            && validBookingFields(request.resource.data)
+            && bookedAfter(resource.data.date + '_' + string(resource.data.slot))
+               == bookedBefore(resource.data.date + '_' + string(resource.data.slot)) + request.resource.data.headcount - resource.data.headcount)
+          ||
           // cancel: give the places back
           (resource.data.status == 'confirmed' && request.resource.data.status == 'cancelled'
             && request.resource.data.headcount == resource.data.headcount
@@ -186,7 +205,10 @@ service cloud.firestore {
       return (delta > 0 && existsAfter(b) && getAfter(b).data.status == 'confirmed' && getAfter(b).data.headcount == delta
                 && (!exists(b) || get(b).data.status == 'cancelled'))
           || (delta < 0 && exists(b) && get(b).data.status == 'confirmed'
-                && getAfter(b).data.status == 'cancelled' && get(b).data.headcount == -delta);
+                && getAfter(b).data.status == 'cancelled' && get(b).data.headcount == -delta)
+          // a booked class changes its headcount
+          || (delta != 0 && exists(b) && get(b).data.status == 'confirmed' && getAfter(b).data.status == 'confirmed'
+                && getAfter(b).data.headcount - get(b).data.headcount == delta);
     }
   }
 }

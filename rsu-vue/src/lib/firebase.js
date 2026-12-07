@@ -10,9 +10,18 @@ const config = useEmulators
       projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
       appId: import.meta.env.VITE_FIREBASE_APP_ID,
     };
-// Demo build (`--mode demo`, VITE_DEMO=1): real Google sign-in still works, but every bit of data stays in the browser.
+/* Demo mode: real Google sign-in still works, but no Firestore: sample accounts and data kept in the browser.
+   On for the demo build (`--mode demo`, VITE_DEMO=1), or on the real site after "ลองใช้งานเดโม" / ?demo=1 (until "ออกจากเดโม"). */
+const DEMO_KEY = 'rsu-demo';
+const flag = { get: () => { try { return localStorage.getItem(DEMO_KEY) === '1'; } catch { return false; } },
+               set: on => { try { on ? localStorage.setItem(DEMO_KEY, '1') : localStorage.removeItem(DEMO_KEY); } catch { /* storage blocked: demo can't stick */ } } };
+if (new URLSearchParams(location.search).get('demo') === '1') flag.set(true);   // shareable link straight into demo mode
+export const demoBuild = import.meta.env.VITE_DEMO === '1';
+export const demoMode = demoBuild || flag.get();
 export const googleAuthEnabled = Object.values(config).every(Boolean);
-export const firebaseEnabled = googleAuthEnabled && import.meta.env.VITE_DEMO !== '1';
+export const firebaseEnabled = googleAuthEnabled && !demoMode;
+// switching reloads the page: every module reads firebaseEnabled once at start
+export function setDemoMode(on) { flag.set(on); location.assign(on ? '/login' : '/'); }
 
 // Loaded on first use (app start when enabled), so the demo build never downloads the SDK.
 let fbPromise;

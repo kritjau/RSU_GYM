@@ -17,13 +17,14 @@ const member = (uid = 'out1', email = 'mali@gmail.com') => as(uid, email);
 const profDb = () => as('prof1', 'prof@rsu.ac.th');
 
 // a booking change plus the matching slot counter change, in one transaction (what the app does)
-function book(db, uid, { headcount = 10, purpose = 'EXS 201', slotDelta = headcount, id = BID(uid), date = '2026-12-08', slot = 720 } = {}) {
+function book(db, uid, { headcount = 10, purpose = 'EXS 201', slotDelta = headcount, date = '2026-12-08', slot = 720, id = `${uid}_${date}_${slot}`, extra = {} } = {}) {
+  const sid = `${date}_${slot}`;
   return runTransaction(db, async tx => {
-    const s = await tx.get(doc(db, 'slots', SLOT));
+    const s = await tx.get(doc(db, 'slots', sid));
     await tx.get(doc(db, 'bookings', id));          // the app checks for an earlier (cancelled) booking first
     const booked = s.exists() ? s.data().booked : 0;
-    if (slotDelta !== null) tx.set(doc(db, 'slots', SLOT), { booked: booked + slotDelta });
-    tx.set(doc(db, 'bookings', id), { uid, date, slot, headcount, purpose, status: 'confirmed', createdAt: serverTimestamp() });
+    if (slotDelta !== null) tx.set(doc(db, 'slots', sid), { booked: booked + slotDelta });
+    tx.set(doc(db, 'bookings', id), { uid, date, slot, headcount, purpose, ...extra, status: 'confirmed', createdAt: serverTimestamp() });
   });
 }
 function cancel(db, uid, { slotDelta = -10 } = {}) {
@@ -183,7 +184,43 @@ test('pending professor cannot book', () => assertFails(book(as('pend1', 'pend@r
 test('student cannot book', () => assertFails(book(as('stu1', 'stu@rsu.ac.th'), 'stu1')));
 test('cannot book for a subject you do not teach', () => assertFails(book(profDb(), 'prof1', { purpose: 'HACK 101' })));
 test('booking id must be your own uid + slot', () => assertFails(book(profDb(), 'prof1', { id: BID('prof2') })));
-test('slot time must be a real slot', () => assertFails(book(profDb(), 'prof1', { slot: 600 })));
+test('slot time must be a real slot', () => assertFails(book(profDb(), 'prof1', { slot: 540 })));
+test('professors can book a morning slot (08:00)', () => assertSucceeds(book(profDb(), 'prof1', { slot: 480 })));
+test('booking with class details (section, kind, note, weekly series)', () => assertSucceeds(book(profDb(), 'prof1', { extra: { section: '01', kind: 'lecture', note: 'ห้องเวท', series: 'prof1-1' } })));
+test('class type must be a known kind', () => assertFails(book(profDb(), 'prof1', { extra: { kind: 'party' } })));
+test('note is limited to 200 characters', () => assertFails(book(profDb(), 'prof1', { extra: { note: 'x'.repeat(201) } })));
+test('bookings cannot carry unknown fields', () => assertFails(book(profDb(), 'prof1', { extra: { room: 'A' } })));
+
+/* ---------- professors manage their courses and edit booked classes ---------- */
+const courses = (db, subjects) => updateDoc(doc(db, 'members', 'prof1'), { 'booker.subjects': subjects });
+test('professor adds, renames and removes own courses', () => assertSucceeds(courses(profDb(), ['EXS 201', 'EXS 999'])));
+test('course list cannot be emptied', () => assertFails(courses(profDb(), [])));
+test('course list is limited to 10', () => assertFails(courses(profDb(), Array.from({ length: 11 }, (_, i) => 'C ' + i))));
+test('editing courses cannot change the professor status', () => assertFails(updateDoc(doc(profDb(), 'members', 'prof1'), { booker: { ...prof.booker, subjects: ['X 1'], status: 'pending' } })));
+test('a suspended professor cannot un-suspend while editing courses', async () => {
+  await env.withSecurityRulesDisabled(c => updateDoc(doc(c.firestore(), 'members', 'prof1'), { 'booker.status': 'suspended' }));
+  await assertSucceeds(courses(profDb(), ['EXS 201', 'NEW 1']));
+  await assertFails(updateDoc(doc(profDb(), 'members', 'prof1'), { 'booker.status': 'active' }));
+});
+test('another member cannot edit my courses', () => assertFails(updateDoc(doc(as('prof2', 'prof2@rsu.ac.th'), 'members', 'prof1'), { 'booker.subjects': ['X'] })));
+// edit a booked class: details only, or headcount with the slot counter moved by the difference
+function edit(db, changes, slotDelta = 0) {
+  return runTransaction(db, async tx => {
+    const s = await tx.get(doc(db, 'slots', SLOT));
+    if (slotDelta) tx.update(doc(db, 'slots', SLOT), { booked: s.data().booked + slotDelta });
+    tx.update(doc(db, 'bookings', BID('prof1')), changes);
+  });
+}
+test('edit section, kind and note of a booked class', async () => { await book(profDb(), 'prof1'); await assertSucceeds(edit(profDb(), { section: '03', kind: 'exam', note: 'สอบปฏิบัติ' })); });
+test('raise the headcount and the slot counter together', async () => { await book(profDb(), 'prof1'); await assertSucceeds(edit(profDb(), { headcount: 15 }, 5)); });
+test('lower the headcount gives places back', async () => { await book(profDb(), 'prof1'); await assertSucceeds(edit(profDb(), { headcount: 4 }, -6)); });
+test('headcount change without moving the counter is refused', async () => { await book(profDb(), 'prof1'); await assertFails(edit(profDb(), { headcount: 15 })); });
+test('cannot move a booked class to a course you do not teach', async () => { await book(profDb(), 'prof1'); await assertFails(edit(profDb(), { purpose: 'HACK 101' })); });
+test('cannot re-tag a class into another weekly series', async () => { await book(profDb(), 'prof1'); await assertFails(edit(profDb(), { series: 'other' })); });
+test('another professor cannot edit my class', async () => { await book(profDb(), 'prof1'); await assertFails(edit(as('prof2', 'prof2@rsu.ac.th'), { note: 'x' })); });
+test('remove a finished class from my list (hidden)', async () => { await book(profDb(), 'prof1'); await assertSucceeds(updateDoc(doc(profDb(), 'bookings', BID('prof1')), { hidden: true })); });
+test('hiding cannot sneak in other changes', async () => { await book(profDb(), 'prof1'); await assertFails(updateDoc(doc(profDb(), 'bookings', BID('prof1')), { hidden: true, headcount: 40 })); });
+test('cannot hide someone else\'s class', async () => { await book(profDb(), 'prof1'); await assertFails(updateDoc(doc(as('prof2', 'prof2@rsu.ac.th'), 'bookings', BID('prof1')), { hidden: true })); });
 test('cancel gives the places back; cannot cancel without it', async () => {
   await assertSucceeds(book(profDb(), 'prof1'));
   await assertFails(cancel(profDb(), 'prof1', { slotDelta: null }));
@@ -198,7 +235,7 @@ test('rebook the same slot after cancelling', async () => {
   await assertSucceeds(runTransaction(db, async tx => {
     const s = await tx.get(doc(db, 'slots', SLOT));
     tx.update(doc(db, 'slots', SLOT), { booked: s.data().booked + 12 });
-    tx.update(doc(db, 'bookings', BID('prof1')), { status: 'confirmed', headcount: 12, purpose: 'EXS 201' });
+    tx.update(doc(db, 'bookings', BID('prof1')), { status: 'confirmed', headcount: 12, purpose: 'EXS 201', section: '02', kind: 'makeup', note: '', series: '' });
   }));
 });
 test('another professor cannot cancel my booking', async () => {
