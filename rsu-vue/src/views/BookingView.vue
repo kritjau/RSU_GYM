@@ -5,7 +5,7 @@ import { cloudState, watchSlotsMany, book as cloudBook, cancelBooking, updateBoo
 import { CLASS_KIND as KIND, currentUser, isProfessor, canRequestBooking, holidayName, SLOT_LEN, BOOK_STARTS, OPEN_MIN, getState, saveState, bkkNow, addDays, isOpenDay, weekStart, fmtDate, toUTC, hhmm, hash, toast } from '../lib/app.js';
 
 // Single sessions: up to 30 days ahead. A weekly course (semester) may run up to 18 weeks from its first session.
-const WINDOW_DAYS = 30, WEEKLY_LIMIT_H = 6, MAX_WEEKS = 18;
+const WINDOW_DAYS = 30, MAX_WEEKS = 18;
 
 const user = currentUser.value;                        // route guard guarantees a signed-in user
 const b = isProfessor(user) ? user.booker : null;     // booking is for RSU professors only
@@ -43,7 +43,6 @@ const spaceLeft = (d, s) => firebaseEnabled
   ? (counts.value?.[d] ? Math.max(0, CAPACITY - (counts.value[d][s] ?? 0)) : null)   // null = still loading / not this week
   : Math.max(0, CAPACITY - othersBooked(d, s) - (myBooking(d, s)?.headcount ?? 0));
 const started = (d, s) => d < today || (d === today && bkkNow().mins >= s);
-const usedHours = d => state.bookings.filter(x => x.status === 'confirmed' && weekStart(x.date) === weekStart(d)).length * SLOT_LEN / 60;
 const inWindow = d => d >= today && d <= lastDay;
 
 const cell = (d, s) => {
@@ -74,13 +73,11 @@ const plan = computed(() => {
     const d = addDays(sel.value.d, 7 * i);
     const skip = i > 0 && holidayName(d) ? `วันหยุด (${holidayName(d)})`     // the first date was picked on purpose, holidays included
       : myBooking(d, sel.value.s) ? 'จองไว้แล้ว'
-      : usedHours(d) + SLOT_LEN / 60 > WEEKLY_LIMIT_H ? `เกินโควตา ${WEEKLY_LIMIT_H} ชม./สัปดาห์`
       : null;
     return { d, skip };
   });
 });
 const toBook = computed(() => plan.value.filter(p => !p.skip));
-const over = computed(() => !form.repeat && plan.value[0]?.skip);
 
 async function bookOne(d, s, details) {
   if (firebaseEnabled) return cloudBook({ date: d, slot: s, ...details });
@@ -219,7 +216,7 @@ const cancelSeries = x => { const list = seriesLeft(x.series); cancelList(list, 
           <div v-if="!active" class="notice warn"><span v-if="b.status === 'suspended'"><b>สิทธิ์จองถูกระงับ</b> · ติดต่อเจ้าหน้าที่ศูนย์ฟิตเนส</span><span v-else><b>รออนุมัติสิทธิ์จอง</b> · ดูรอบที่ว่างได้ แต่จะจองได้หลังเจ้าหน้าที่อนุมัติ</span><RouterLink class="btn btn-ghost btn-sm" :to="{ path: '/dashboard', query: { tab: 'booking' } }">ดูสถานะในแดชบอร์ด</RouterLink></div>
           <div class="book">
             <div class="panel">
-              <div class="panel-head"><h2>1 · เลือกเวลาในตาราง</h2><span class="hint">สัปดาห์นี้ใช้ไป {{ usedHours(week) }}/{{ WEEKLY_LIMIT_H }} ชม.</span></div>
+              <div class="panel-head"><h2>1 · เลือกเวลาในตาราง</h2></div>
               <div class="wk-nav">
                 <button class="btn btn-ghost btn-sm" type="button" aria-label="สัปดาห์ก่อนหน้า" :disabled="week <= firstWeek" @click="shiftWeek(-1)">←</button>
                 <b aria-live="polite">{{ weekLabel }}</b>
@@ -281,9 +278,8 @@ const cancelSeries = x => { const list = seriesLeft(x.series); cancelList(list, 
                     <div class="field"><label for="f-weeks">จำนวนสัปดาห์</label><input id="f-weeks" v-model.number="form.weeks" type="number" inputmode="numeric" min="2" :max="MAX_WEEKS"><span class="hint">ถึง{{ fmtDate(plan[plan.length - 1].d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) }} · ข้ามวันหยุดนักขัตฤกษ์ให้อัตโนมัติ</span></div>
                     <p class="hint">จะจอง <b>{{ toBook.length }} ครั้ง</b><template v-if="plan.length > toBook.length"> · ข้าม {{ plan.length - toBook.length }}: {{ plan.filter(p => p.skip).map(p => `${fmtDate(p.d, { day: 'numeric', month: 'short' })} (${p.skip})`).join(', ') }}</template></p>
                   </template>
-                  <div v-if="over" class="notice warn">{{ over }}</div>
                   <p v-if="form.err" class="error" role="alert">{{ form.err }}</p>
-                  <button class="btn btn-pink btn-block" type="submit" :disabled="!active || !!over || form.busy" :aria-busy="form.busy">{{ !active ? (b.status === 'suspended' ? 'สิทธิ์จองถูกระงับ' : 'รออนุมัติสิทธิ์') : form.busy ? 'กำลังจอง…' : form.repeat ? `ยืนยันการจอง ${toBook.length} ครั้ง` : 'ยืนยันการจอง' }}</button>
+                  <button class="btn btn-pink btn-block" type="submit" :disabled="!active || form.busy" :aria-busy="form.busy">{{ !active ? (b.status === 'suspended' ? 'สิทธิ์จองถูกระงับ' : 'รออนุมัติสิทธิ์') : form.busy ? 'กำลังจอง…' : form.repeat ? `ยืนยันการจอง ${toBook.length} ครั้ง` : 'ยืนยันการจอง' }}</button>
                   <p class="hint">ยืนยันทันทีถ้ามีที่ว่าง ยกเลิกได้ทีละครั้งหรือทั้งชุด ก่อนเริ่มรอบ</p>
                 </template>
               </form>
