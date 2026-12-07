@@ -2,9 +2,9 @@
 import { ref, reactive, computed, nextTick, watch, onUnmounted } from 'vue';
 import { firebaseEnabled } from '../lib/firebase.js';
 import { cloudState, watchSlots, book as cloudBook, cancelBooking, SLOT_CAPACITY as CAPACITY } from '../lib/cloud.js';
-import { currentUser, isProfessor, SLOT_LEN, SLOT_STARTS, getState, saveState, bkkNow, addDays, isOpenDay, weekStart, fmtDate, toUTC, hhmm, hash, toast } from '../lib/app.js';
+import { currentUser, isProfessor, canRequestBooking, holidayName, SLOT_LEN, SLOT_STARTS, getState, saveState, bkkNow, addDays, isOpenDay, weekStart, fmtDate, toUTC, hhmm, hash, toast } from '../lib/app.js';
 
-const WINDOW_DAYS = 14, WEEKLY_LIMIT_H = 6;            // admin settings (Q-01, Q-03 defaults)
+const WINDOW_DAYS = 30, WEEKLY_LIMIT_H = 6;            // book up to 30 days ahead; weekly limit stays (Q-03 default)
 
 const user = currentUser.value;                        // route guard guarantees a signed-in user
 const b = isProfessor(user) ? user.booker : null;     // booking is for RSU professors only
@@ -13,7 +13,9 @@ const active = b?.status === 'active';
 
 const state = firebaseEnabled ? cloudState : reactive(getState(user));   // Firestore (live) or the browser demo
 const today = bkkNow().date;
-const days = []; for (let i = 0; i <= WINDOW_DAYS; i++) { const d = addDays(today, i); if (isOpenDay(d)) days.push(d); }
+// every day, weekends and public holidays included, so professors can book make-up classes when the gym is closed to members
+const days = Array.from({ length: WINDOW_DAYS + 1 }, (_, i) => addDays(today, i));
+const closedWhy = d => isOpenDay(d) ? '' : holidayName(d) || 'วันเสาร์–อาทิตย์';
 const selDay = ref(days[0]), selSlot = ref(null);
 
 // With Firebase: live headcount per slot of the selected day (everyone's bookings). Demo: made-up numbers plus mine.
@@ -27,7 +29,7 @@ if (firebaseEnabled) {
   }, { immediate: true });
   onUnmounted(() => stopSlots?.());
 }
-const othersBooked = (d, s) => [0, 6, 12, 20, 26, 34, 40][hash(d + '|' + s) % 7];   // demo numbers
+const othersBooked = (d, s) => isOpenDay(d) ? [0, 6, 12, 20, 26, 34, 40][hash(d + '|' + s) % 7] : 0;   // demo numbers; closed days start empty
 const mine = (d, s) => state.bookings.filter(x => x.date === d && x.slot === s && x.status === 'confirmed').reduce((a, x) => a + x.headcount, 0);
 const spaceLeft = (d, s) => firebaseEnabled
   ? (counts.value ? Math.max(0, CAPACITY - (counts.value[s] ?? 0)) : null)       // null = still loading
@@ -101,21 +103,23 @@ async function cancel(x) {
       <div class="wrap" style="display:grid;gap:1.5rem">
         <div v-if="!b" class="panel">
           <h2>บัญชีนี้ยังไม่มีสิทธิ์จอง</h2>
-          <p class="hint">การจองพื้นที่มีไว้สำหรับอาจารย์ RSU ที่ใช้สอนรายวิชาเท่านั้น ผู้ใช้ทั่วไปเดินเข้ามาใช้ได้เลยโดยไม่ต้องจอง ถ้าคุณเป็นอาจารย์ ขอสิทธิ์ได้ที่หน้าบัญชีของฉัน</p>
-          <RouterLink class="btn btn-pink" to="/dashboard">ไปที่บัญชีของฉัน</RouterLink>
+          <p class="hint">การจองพื้นที่มีไว้สำหรับอาจารย์ RSU ที่ใช้สอนรายวิชาเท่านั้น ผู้ใช้ทั่วไปเดินเข้ามาใช้ได้เลยโดยไม่ต้องจอง ถ้าคุณเป็นอาจารย์ ขอสิทธิ์ได้ที่แท็บ “การจองสอน” ในแดชบอร์ด</p>
+          <RouterLink v-if="canRequestBooking(user)" class="btn btn-pink" :to="{ path: '/dashboard', query: { tab: 'booking' } }">ขอสิทธิ์จองในแดชบอร์ด</RouterLink>
+          <RouterLink v-else class="btn btn-pink" to="/dashboard">ไปที่แดชบอร์ด</RouterLink>
         </div>
 
         <template v-else>
           <div v-if="loadErr" class="notice warn" role="alert">{{ loadErr }}</div>
-          <div v-if="!active" class="notice warn"><span v-if="b.status === 'suspended'"><b>สิทธิ์จองถูกระงับ</b> · ติดต่อเจ้าหน้าที่ศูนย์ฟิตเนส</span><span v-else><b>รออนุมัติสิทธิ์จอง</b> · ดูรอบที่ว่างได้ แต่จะจองได้หลังเจ้าหน้าที่อนุมัติ</span><RouterLink class="btn btn-ghost btn-sm" to="/dashboard">บัญชีของฉัน</RouterLink></div>
+          <div v-if="!active" class="notice warn"><span v-if="b.status === 'suspended'"><b>สิทธิ์จองถูกระงับ</b> · ติดต่อเจ้าหน้าที่ศูนย์ฟิตเนส</span><span v-else><b>รออนุมัติสิทธิ์จอง</b> · ดูรอบที่ว่างได้ แต่จะจองได้หลังเจ้าหน้าที่อนุมัติ</span><RouterLink class="btn btn-ghost btn-sm" :to="{ path: '/dashboard', query: { tab: 'booking' } }">ดูสถานะในแดชบอร์ด</RouterLink></div>
           <div class="book">
             <div class="panel">
-              <div class="panel-head"><h2>1 · เลือกวัน</h2><span class="hint">จองล่วงหน้าได้ {{ WINDOW_DAYS }} วัน · เปิด จ.–ศ.</span></div>
+              <div class="panel-head"><h2>1 · เลือกวัน</h2><span class="hint">จองล่วงหน้าได้ {{ WINDOW_DAYS }} วัน · รวมวันหยุด (สอนชดเชย)</span></div>
               <div class="days" role="group" aria-label="วัน">
-                <button v-for="d in days" :key="d" type="button" class="day" :aria-pressed="d === selDay" @click="pickDay(d)">
-                  <small>{{ fmtDate(d, { weekday: 'short' }) }}</small><b>{{ toUTC(d).getUTCDate() }}</b><span>{{ fmtDate(d, { month: 'short' }) }}</span>
+                <button v-for="d in days" :key="d" type="button" class="day" :class="{ off: closedWhy(d) }" :aria-pressed="d === selDay" :title="closedWhy(d) || null" @click="pickDay(d)">
+                  <small>{{ fmtDate(d, { weekday: 'short' }) }}</small><b>{{ toUTC(d).getUTCDate() }}</b><span>{{ fmtDate(d, { month: 'short' }) }}</span><em v-if="closedWhy(d)">วันหยุด</em>
                 </button>
               </div>
+              <div v-if="closedWhy(selDay)" class="notice pink"><span><b>{{ closedWhy(selDay) }}</b> · ยิมปิดสำหรับสมาชิกทั่วไป จองได้สำหรับสอนชดเชย</span></div>
               <div class="panel-head"><h2>2 · เลือกรอบ</h2><span class="hint">สัปดาห์นี้ใช้ไป {{ usedHours(selDay) }}/{{ WEEKLY_LIMIT_H }} ชม.</span></div>
               <div class="slots" role="group" aria-label="รอบ">
                 <button v-for="x in slots" :key="x.s" type="button" class="slotbtn" :aria-pressed="x.s === selSlot" :disabled="x.past || x.full || x.loading" @click="pickSlot(x)">
@@ -133,7 +137,7 @@ async function cancel(x) {
                 <template v-else>
                   <dl class="kv"><dt>วัน</dt><dd>{{ fmtDate(selDay, { weekday: 'long', day: 'numeric', month: 'long' }) }}</dd><dt>รอบ</dt><dd>{{ hhmm(selSlot) }}–{{ hhmm(selSlot + SLOT_LEN) }} น.</dd><dt>ที่ว่าง</dt><dd>{{ selLeft }} คน</dd></dl>
                   <div class="field"><label for="f-purpose">รายวิชา</label><select id="f-purpose" v-model="form.purpose"><option v-for="s in b.subjects" :key="s">{{ s }}</option></select></div>
-                  <div class="field"><label for="f-count">จำนวนนักศึกษา</label><input id="f-count" v-model.number="form.count" type="number" inputmode="numeric" min="1" :max="selLeft"><span class="hint">ไม่เกิน {{ selLeft }} คน ที่เหลือยังเปิดให้ผู้ใช้ทั่วไป</span></div>
+                  <div class="field"><label for="f-count">จำนวนนักศึกษา</label><input id="f-count" v-model.number="form.count" type="number" inputmode="numeric" min="1" :max="selLeft"><span class="hint">ไม่เกิน {{ selLeft }} คน{{ closedWhy(selDay) ? '' : ' ที่เหลือยังเปิดให้ผู้ใช้ทั่วไป' }}</span></div>
                   <div v-if="over" class="notice warn">เกินโควตา {{ WEEKLY_LIMIT_H }} ชม./สัปดาห์</div>
                   <p v-if="form.err" class="error" role="alert">{{ form.err }}</p>
                   <button class="btn btn-pink btn-block" type="submit" :disabled="!active || over || form.busy" :aria-busy="form.busy">{{ !active ? (b.status === 'suspended' ? 'สิทธิ์จองถูกระงับ' : 'รออนุมัติสิทธิ์') : form.busy ? 'กำลังจอง…' : 'ยืนยันการจอง' }}</button>

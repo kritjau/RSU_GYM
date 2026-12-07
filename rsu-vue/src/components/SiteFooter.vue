@@ -3,10 +3,9 @@ import { RouterLink } from 'vue-router';
 import { computed } from 'vue';
 import { HOURS } from '../lib/app.js';
 import { site, SOCIAL } from '../lib/content.js';
-import { firebaseEnabled } from '../lib/firebase.js';
 import { cloud } from '../lib/cloud.js';
 defineProps({ full: Boolean });
-const social = computed(() => SOCIAL.filter(([k]) => site.social[k]));   // admins set these on /admin
+const social = computed(() => SOCIAL.filter(([k]) => site.social[k]));   // admins set these on /staff/admin
 </script>
 
 <template>
@@ -24,7 +23,7 @@ const social = computed(() => SOCIAL.filter(([k]) => site.social[k]));   // admi
           <div><h4>Menu</h4><ul><li><a href="#center">Equipment</a></li><li><a href="#news">News &amp; Events</a></li><li><a href="#today">Calendar</a></li><li><a href="#pricing">Pricing</a></li><li><a href="#contact">Contact</a></li></ul></div>
           <div v-if="social.length"><h4>Follow</h4><ul><li v-for="[k, label] in social" :key="k"><a :href="site.social[k]" target="_blank" rel="noopener">{{ label }}</a></li></ul></div>
         </div>
-        <div class="copy"><span>© 2026 RSU Fitness Center · Rangsit University</span><span><RouterLink to="/privacy" target="_blank" rel="noopener">นโยบายความเป็นส่วนตัว (PDPA)</RouterLink> · <RouterLink to="/login">เข้าสู่ระบบ</RouterLink><template v-if="!firebaseEnabled || cloud.staff"> · <RouterLink to="/counter">เคาน์เตอร์</RouterLink> · <RouterLink to="/admin">ผู้ดูแลระบบ</RouterLink></template></span></div>
+        <div class="copy"><span>© 2026 RSU Fitness Center · Rangsit University</span><span><RouterLink to="/privacy" target="_blank" rel="noopener">นโยบายความเป็นส่วนตัว (PDPA)</RouterLink> · <RouterLink to="/login">เข้าสู่ระบบ</RouterLink><template v-if="cloud.staff"> · <RouterLink to="/staff">ระบบเจ้าหน้าที่</RouterLink></template></span></div>
       </template>
       <div v-else class="copy" style="margin-top:0;padding-top:0;border-top:0"><span>© 2026 RSU Fitness Center · Rangsit University</span><span><RouterLink to="/privacy" target="_blank" rel="noopener">นโยบายความเป็นส่วนตัว (PDPA)</RouterLink></span></div>
     </div>

@@ -65,15 +65,20 @@ header { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 50; back
 .logo span { font: 800 1.125rem/1 var(--display); letter-spacing: .04em; text-transform: uppercase; }
 .logo small { display: block; font: 500 0.6875rem/1.3 var(--body); color: var(--muted); letter-spacing: 0; text-transform: none; }
 .menu { display: flex; align-items: center; gap: 1.375rem; }
-.menu a { font: 500 0.875rem/1 var(--display); letter-spacing: .07em; text-transform: uppercase; text-decoration: none; color: rgba(255,255,255,.75); }
+.menu a { white-space: nowrap; font: 500 0.875rem/1 var(--display); letter-spacing: .07em; text-transform: uppercase; text-decoration: none; color: rgba(255,255,255,.75); }
 .menu a:hover { color: #fff; }
+/* you-are-here: the page you're on, underlined in pink */
+.menu a[aria-current="page"] { color: #fff; text-decoration: underline 2px var(--pink-hi); text-underline-offset: .5rem; }
+/* signed-in member's own pages, set apart from the public menu */
+.menu a.mine { color: var(--pink-on-grey); }
+.menu a.mine:hover, .menu a.mine[aria-current="page"] { color: #fff; }
 .burger { display: none; background: none; border: 1px solid rgba(255,255,255,.3); color: #fff; padding: 0.5625rem 0.75rem; font: 600 0.8125rem/1 var(--display); letter-spacing: .08em; }
 
 /* RSU Logo image in nav */
 .logo-img { height: 3.5rem; width: 3.5rem; display: block; object-fit: contain; filter: brightness(1.15) drop-shadow(0 0 6px rgba(255,255,255,0.25)); }
 .logo span { color: #fff; }
 .logo small { color: rgba(255,255,255,.65); }
-@media (max-width: 960px) {
+@media (max-width: 1120px) {   /* menu + member links need ~1120px in one line */
   .burger { display: block; }
   .menu { display: none; position: absolute; inset: 100% 0 auto; flex-direction: column; align-items: stretch; gap: 0; background: var(--grey-dark); border-bottom: 2px solid var(--pink); padding: 0.5rem max(1rem, env(safe-area-inset-right, 0px)) 1.25rem max(1rem, env(safe-area-inset-left, 0px)); }
   .menu.open { display: flex; }
@@ -232,7 +237,7 @@ body { margin: 0; }
 @media (hover: hover) { .acct-hover:hover .acct-card { visibility: visible; opacity: 1; } }
 .acct-card > div { display: grid; gap: 0.875rem; padding: 1.25rem; background: #fff; color: var(--ink); border-top: 0.375rem solid var(--pink); box-shadow: 0 1.5rem 4rem rgba(11,37,64,.4); }
 .acct-card h2 { font-size: 1.25rem; }
-@media (max-width: 960px) { .auth { margin-left: auto; } .nav { gap: 0.75rem; } .acct-pill span { display: none; } }
+@media (max-width: 1120px) { .auth { margin-left: auto; } .nav { gap: 0.75rem; } .acct-pill span { display: none; } }
 
 /* Inner-page header band */
 .page-head { background: var(--grey-dark); color: var(--on-dark); }
@@ -380,6 +385,9 @@ table.list td.r, table.list th.r { text-align: right; }
 .day small { font: 600 0.6875rem/1 var(--body); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .day b { font: 800 1.5rem/1 var(--display); font-variant-numeric: tabular-nums; }
 .day span { font-size: 0.75rem; color: var(--muted); }
+/* weekend / public holiday: still bookable for make-up classes, marked so it isn't mistaken for a normal day */
+.day.off { background: var(--tint); }
+.day em { font: 600 0.6875rem/1 var(--body); font-style: normal; color: var(--pink); }
 .day[aria-pressed="true"] { border-color: var(--pink); box-shadow: inset 0 -4px 0 var(--pink); }
 .slots { display: grid; gap: 0.5rem; }
 .slotbtn { display: grid; grid-template-columns: 7rem minmax(0, 1fr) auto; gap: 0.875rem; align-items: center; padding: 0.875rem 1rem; border: 1px solid var(--line); background: #fff; cursor: pointer; font: inherit; color: var(--ink); text-align: left; }
@@ -543,3 +551,15 @@ summary { min-height: 2.75rem; align-items: center; }
 .staff-nav a:hover { border-color: var(--ink); }
 .staff-nav a[aria-current="page"] { border-color: var(--pink); background: #fdf0f6; }
 @media (max-width: 480px) { .staff-nav { grid-template-columns: 1fr; } }
+
+/* Staff area header: darker ink bar + sky stripe so it never looks like the member site */
+.staff-header { background: var(--ink); border-bottom-color: var(--sky); }
+.staff-auth { gap: .75rem; color: #fff; }
+.staff-auth .btn-line { color: #fff; }
+.staff-auth .btn-line:hover { background: #fff; border-color: #fff; color: var(--ink); }
+.staff-who { font: 600 .875rem/1 var(--display); color: var(--on-dark-muted); }
+.staff-viewas { display: flex; align-items: center; gap: .5rem; font-size: .8125rem; color: var(--on-dark-muted); }
+.staff-viewas select { min-height: 2.75rem; }
+@media (max-width: 600px) { .staff-who, .staff-viewas span { display: none; } }
+/* staff pages: the title band under the header uses the same dark blue so header and band read as one block */
+.staff-header ~ main .page-head { background: var(--ink); }

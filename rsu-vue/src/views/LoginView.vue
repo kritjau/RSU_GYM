@@ -2,27 +2,32 @@
 import { ref, reactive, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { allUsers, saveUser, signIn, isInsider, detectType, initials, baht, toast, FULL_PRICE } from '../lib/app.js';
-import { firebaseEnabled, googleSignIn, googleSignOut } from '../lib/firebase.js';
+import { firebaseEnabled, googleAuthEnabled, googleSignIn, googleSignOut } from '../lib/firebase.js';
 import { cloud, createProfile, profileFor } from '../lib/cloud.js';
 
 const router = useRouter();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const goAccount = email => { signIn(email); router.push('/dashboard'); };
+// after signing in, go back to the page that sent you here (internal paths only), else the dashboard
+const nextQ = useRoute().query.next;
+const next = typeof nextQ === 'string' && nextQ.startsWith('/') && !nextQ.startsWith('//') ? nextQ : '/dashboard';
+const goAccount = email => { signIn(email); router.push(next); };
 
 const tab = ref(useRoute().hash === '#signup' ? 'signup' : 'login');
 const users = Object.values(allUsers());
 
-/* Google: real Firebase sign-in when configured, otherwise the demo account picker */
+/* Google: real Google sign-in whenever Firebase is configured (also on the demo site); the sample-account picker is separate */
 const chooser = ref(null), chEmail = ref(''), chErr = ref('');
 const googlePrefill = ref(null), gBusy = ref(false), gErr = ref('');
+function openDemo() { chErr.value = ''; chooser.value.showModal(); }
 async function google() {
   gErr.value = '';
-  if (!firebaseEnabled) { chErr.value = ''; chooser.value.showModal(); return; }
+  if (!googleAuthEnabled) return openDemo();   // no Firebase config at all: only the made-up picker exists
   gBusy.value = true;
   try {
     const g = await googleSignIn();
     if (!g) return;
-    if (await profileFor(g.email)) return router.push('/dashboard');   // existing member (profile in Firestore)
+    if (!firebaseEnabled) return afterGoogle(g.email, g.name);   // demo site: real Gmail, sample data kept in this browser
+    if (await profileFor(g.email)) return router.push(next);   // existing member (profile in Firestore)
     afterGoogle(g.email, g.name, true);
   } catch (e) { gErr.value = e.message; } finally { gBusy.value = false; }
 }
@@ -92,7 +97,7 @@ async function signup() {
     try {
       await createProfile({ name, type: ins ? su.type : 'outsider', rsuId: ins ? su.rsuId.trim() : undefined, phone: su.phone.trim(), booker });
       await profileFor(email);
-      return router.push('/dashboard');
+      return router.push(next);
     } catch (e) { return fail(e.message); } finally { suBusy.value = false; }
   }
   saveUser({ email, name, type: ins ? su.type : 'outsider', rsuId: ins ? su.rsuId.trim() : undefined, via: googlePrefill.value ? 'google' : 'password', phone: su.phone.trim(), booker });
@@ -133,12 +138,18 @@ async function signup() {
           <div id="pane-login" role="tabpanel" aria-labelledby="tab-login" :hidden="tab !== 'login'" style="display:grid;gap:1rem">
             <button class="btn btn-google btn-block" type="button" :disabled="gBusy" :aria-busy="gBusy" @click="google">
               <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.8 6C12.3 13.5 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.6 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.4 0-11.7-4-13.6-9.6l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>
-              {{ gBusy ? 'กำลังเชื่อมต่อ Google…' : 'ดำเนินการต่อด้วย Google' }}
+              {{ gBusy ? 'กำลังเชื่อมต่อ Google…' : googleAuthEnabled && !firebaseEnabled ? 'ดำเนินการต่อด้วย Google (Gmail จริง)' : 'ดำเนินการต่อด้วย Google' }}
             </button>
             <p v-if="gErr" class="error" role="alert">{{ gErr }}</p>
+            <template v-if="googleAuthEnabled && !firebaseEnabled">
+              <p class="hint">ใช้บัญชี Google จริงของคุณ · ข้อมูลในเว็บเดโมเก็บไว้ในเบราว์เซอร์นี้เท่านั้น ไม่บันทึกลงระบบจริง</p>
+              <div class="divider">หรือ</div>
+              <button class="btn btn-line btn-block" type="button" @click="openDemo">เข้าสู่ระบบด้วยบัญชีเดโม (เลือกบทบาท)</button>
+              <p class="hint">นักศึกษา · บุคลากร · อาจารย์ · บุคคลภายนอก · เจ้าหน้าที่ · ผู้ดูแลระบบ</p>
+            </template>
             <p v-if="firebaseEnabled" class="hint">สมาชิกเข้าสู่ระบบด้วยบัญชี Google · คน RSU ใช้อีเมล @rsu.ac.th เพื่อรับราคา RSU</p>
-            <div v-if="!firebaseEnabled" class="divider">หรือใช้อีเมล</div>
-            <form v-if="!firebaseEnabled" novalidate style="display:grid;gap:0.875rem" @submit.prevent="login">
+            <div v-if="!googleAuthEnabled" class="divider">หรือใช้อีเมล</div>
+            <form v-if="!googleAuthEnabled" novalidate style="display:grid;gap:0.875rem" @submit.prevent="login">
               <div class="field"><label for="li-email">อีเมล</label><input id="li-email" v-model="li.email" type="email" name="email" autocomplete="email" required placeholder="name@rsu.ac.th"></div>
               <div class="field"><label for="li-pass">รหัสผ่าน</label><input id="li-pass" v-model="li.pass" type="password" name="password" autocomplete="current-password" required></div>
               <p v-if="li.err" class="error" role="alert">{{ li.err }} <a v-if="li.notFound" href="#signup" @click.prevent="toSignup">สมัครสมาชิก</a></p>
@@ -153,9 +164,9 @@ async function signup() {
               {{ gBusy ? 'กำลังเชื่อมต่อ Google…' : 'สมัครด้วย Google' }}
             </button>
             <p v-if="gErr" class="error" role="alert">{{ gErr }}</p>
-            <p v-if="firebaseEnabled && !googlePrefill" class="hint">กด "สมัครด้วย Google" เพื่อยืนยันอีเมล แล้วกรอกข้อมูลที่เหลือ</p>
-            <div v-if="!firebaseEnabled" class="divider">หรือกรอกข้อมูล</div>
-            <form v-if="!firebaseEnabled || googlePrefill" novalidate style="display:grid;gap:0.875rem" @submit.prevent="signup">
+            <p v-if="googleAuthEnabled && !googlePrefill" class="hint">กด "สมัครด้วย Google" เพื่อยืนยันอีเมล แล้วกรอกข้อมูลที่เหลือ</p>
+            <div v-if="!googleAuthEnabled" class="divider">หรือกรอกข้อมูล</div>
+            <form v-if="!googleAuthEnabled || googlePrefill" novalidate style="display:grid;gap:0.875rem" @submit.prevent="signup">
               <div class="field"><label for="su-name">ชื่อ–นามสกุล</label><input id="su-name" v-model="su.name" name="name" autocomplete="name" required maxlength="100"></div>
               <div class="field"><label for="su-email">อีเมล</label><input id="su-email" v-model="su.email" type="email" name="email" autocomplete="email" required :readonly="!!googlePrefill" placeholder="name@rsu.ac.th หรืออีเมลอื่น"></div>
               <div class="detect" :class="detect" aria-live="polite">
@@ -194,18 +205,20 @@ async function signup() {
 
     <dialog ref="chooser" aria-labelledby="ch-title">
       <div class="dlg">
-        <div><span class="eyebrow">Google (จำลอง)</span><h2 id="ch-title">เลือกบัญชี</h2></div>
+        <div><span class="eyebrow">{{ googleAuthEnabled ? 'บัญชีเดโม' : 'Google (จำลอง)' }}</span><h2 id="ch-title">{{ googleAuthEnabled ? 'เลือกบทบาท' : 'เลือกบัญชี' }}</h2></div>
         <div class="chooser">
           <button v-for="u in users" :key="u.email" type="button" :class="{ o: !isInsider(u) }" @click="goAccount(u.email)">
             <i>{{ initials(u.name) }}</i><span>{{ u.name }}<small>{{ u.email }}{{ u.note ? ' · ' + u.note : '' }}</small></span>
           </button>
         </div>
+        <template v-if="!googleAuthEnabled">
         <div class="divider">หรือบัญชี Google อื่น</div>
         <form style="display:grid;gap:0.625rem" novalidate @submit.prevent="chooseOther">
           <div class="field"><label for="ch-email">อีเมล Google</label><input id="ch-email" v-model="chEmail" type="email" autocomplete="email" placeholder="you@rsu.ac.th หรือ you@gmail.com"></div>
           <p v-if="chErr" class="error" role="alert">{{ chErr }}</p>
           <button class="btn btn-line btn-block" type="submit">ดำเนินการต่อ</button>
         </form>
+        </template>
         <button class="btn btn-ghost btn-block" type="button" @click="chooser.close()">ยกเลิก</button>
       </div>
     </dialog>

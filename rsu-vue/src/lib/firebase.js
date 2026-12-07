@@ -10,7 +10,9 @@ const config = useEmulators
       projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
       appId: import.meta.env.VITE_FIREBASE_APP_ID,
     };
-export const firebaseEnabled = Object.values(config).every(Boolean);
+// Demo build (`--mode demo`, VITE_DEMO=1): real Google sign-in still works, but every bit of data stays in the browser.
+export const googleAuthEnabled = Object.values(config).every(Boolean);
+export const firebaseEnabled = googleAuthEnabled && import.meta.env.VITE_DEMO !== '1';
 
 // Loaded on first use (app start when enabled), so the demo build never downloads the SDK.
 let fbPromise;
@@ -64,7 +66,7 @@ export async function googleSignIn() {
 }
 
 export async function googleSignOut() {
-  if (!firebaseEnabled) return;
+  if (!googleAuthEnabled) return;
   const { auth, a } = await fb();
   await a.signOut(auth);
 }

@@ -55,7 +55,7 @@ const shift = n => { day.value = addDays(day.value, n); };
               <button class="btn btn-ghost btn-sm" type="button" aria-label="วันถัดไป" @click="shift(1)">→</button>
             </div>
           </div>
-          <div v-if="!isOpenDay(day)" class="notice">{{ holidayName(day) ? `วันหยุด: ${holidayName(day)}` : 'วันเสาร์–อาทิตย์' }} · ยิมปิด ปกติจะไม่มีการจอง</div>
+          <div v-if="!isOpenDay(day)" class="notice">{{ holidayName(day) ? `วันหยุด: ${holidayName(day)}` : 'วันเสาร์–อาทิตย์' }} · ยิมปิดสำหรับสมาชิก อาจารย์จองสอนชดเชยได้ ถ้ามีการจองต้องเปิดยิมให้รอบนั้น</div>
           <p v-if="loading" class="empty" role="status">กำลังโหลด…</p>
           <template v-else>
             <div v-for="x in slots" :key="x.s" style="display:grid;gap:0.5rem">

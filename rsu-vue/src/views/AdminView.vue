@@ -2,7 +2,7 @@
 import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import { firebaseEnabled } from '../lib/firebase.js';
 import { cloud, watchMembers, setProfessorStatus, watchRoles, setRole, removeRole } from '../lib/cloud.js';
-import { allUsers, saveUser, toast, initials, store, baht, FULL_PRICE } from '../lib/app.js';
+import { allUsers, saveUser, toast, initials, store, baht, FULL_PRICE, demoRoles } from '../lib/app.js';
 import { site, saveSettings, SOCIAL } from '../lib/content.js';
 import StaffNav from '../components/StaffNav.vue';
 
@@ -35,9 +35,9 @@ const ROW_ACTIONS = { pending: ['approve', 'reject'], active: ['suspend'], suspe
 /* ---------- roles by email (admins only) ---------- */
 const ROLE_TH = { admin: 'ผู้ดูแลระบบ', staff: 'เจ้าหน้าที่' };
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const isAdmin = computed(() => !firebaseEnabled || cloud.role === 'admin');      // demo: no sign-in, so the panel is open
+const isAdmin = computed(() => cloud.role === 'admin');   // demo: the admin demo account
 const myEmail = computed(() => firebaseEnabled ? cloud.user?.email : null);
-const cloudRoles = ref(null), demoRoles = ref(store.get('rsu-roles') || {});
+const cloudRoles = ref(null);
 let stopRoles = null;
 watch(isAdmin, async on => {                                                       // start listening once you're an admin
   stopRoles?.(); stopRoles = null;

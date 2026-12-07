@@ -1,6 +1,6 @@
 /* Public site content: prices, social links, news & events, equipment zones.
    With Firebase they live in Firestore (settings/site, posts, zones); anyone can read them, staff edit them on
-   /staff/content and admins set prices and links on /admin. The demo shows the defaults below. */
+   /staff/content and admins set prices and links on /staff/admin. The demo shows the defaults below. */
 import { reactive } from 'vue';
 import { fb, firebaseEnabled } from './firebase.js';
 import { FULL_PRICE, toUTC } from './app.js';

@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:rules": "firebase emulators:exec --only firestore \"node --test tests/firestore.rules.test.mjs\""
+    "test:rules": "firebase emulators:exec --only firestore \"node --test tests/firestore.rules.test.mjs\"",
+    "deploy:demo": "vite build --mode demo && npx -y firebase-tools hosting:channel:deploy demo --expires 30d; vite build",
+    "deploy": "vite build && npx -y firebase-tools deploy --only hosting && npm run deploy:demo"
   },
   "dependencies": {
     "firebase": "^13.4.0",

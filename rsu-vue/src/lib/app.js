@@ -1,13 +1,13 @@
 /* RSU Fitness Center: shared demo logic (ported from rsuV3/js/app.js).
    DEMO ONLY: accounts, passes and bookings are fake and live in this browser.
    The real build replaces this with an auth provider + database (PLAN.md sections 5.5–5.9). */
-import { ref, computed, reactive } from 'vue';
+import { ref, computed, reactive, watchEffect } from 'vue';
 import { TH_HOLIDAYS } from './holidays.js';
 import { googleSignOut, firebaseEnabled } from './firebase.js';
 import { cloud } from './cloud.js';
 
 export const RSU_DOMAIN = '@rsu.ac.th';
-export const FULL_PRICE = reactive({ day: 60, monthly: 600 });   // defaults; admins set them on /admin (settings/site), insiders pay 50% (D7)
+export const FULL_PRICE = reactive({ day: 60, monthly: 600 });   // defaults; admins set them on /staff/admin (settings/site), insiders pay 50% (D7)
 export const OPEN_MIN = 12 * 60, CLOSE_MIN = 21 * 60;  // Mon–Fri 12:00–21:00, closed weekends and public holidays
 export const SLOT_LEN = 120;                           // professor booking slots; starts must match firestore.rules
 export const SLOT_STARTS = Array.from({ length: Math.floor((CLOSE_MIN - OPEN_MIN) / SLOT_LEN) }, (_, i) => OPEN_MIN + i * SLOT_LEN);   // 12:00, 14:00, 16:00, 18:00
@@ -20,6 +20,10 @@ const DEMO_USERS = {
   'nida.k@rsu.ac.th': { email: 'nida.k@rsu.ac.th', name: 'อ.นิดา แก้วใส', type: 'rsu_staff', rsuId: 'S10452', via: 'google', booker: { kind: 'professor', status: 'active', faculty: 'กายภาพบำบัด', subjects: ['PT 210'] }, note: 'อาจารย์ · ยังไม่มีบัตร · จองได้' },
   'prasert.s@rsu.ac.th': { email: 'prasert.s@rsu.ac.th', name: 'อ.ประเสริฐ ศรีสุข', type: 'rsu_staff', rsuId: 'S20318', via: 'google', booker: { kind: 'professor', status: 'active', faculty: 'วิทยาศาสตร์การกีฬา', subjects: ['EXS 201', 'EXS 305'] }, note: 'อาจารย์ · จองได้' },
   'mali.runner@gmail.com': { email: 'mali.runner@gmail.com', name: 'มาลี วิ่งไว', type: 'outsider', via: 'google', booker: null, note: 'บุคคลภายนอก · รายเดือนใกล้หมด' },
+  'wipa.s@rsu.ac.th': { email: 'wipa.s@rsu.ac.th', name: 'วิภา สายสุข', type: 'rsu_staff', rsuId: 'S30777', via: 'google', booker: null, note: 'บุคลากร RSU · ยังไม่ได้ขอสิทธิ์จอง' },
+  // staff and admin come from demoRoles below, like the Firestore roles collection on the live site
+  'staff.demo@rsu.ac.th': { email: 'staff.demo@rsu.ac.th', name: 'เจ้าหน้าที่ เคาน์เตอร์', type: 'rsu_staff', rsuId: 'S90001', via: 'google', booker: null, note: 'เจ้าหน้าที่ · รับเงิน สมาชิก การจอง เนื้อหาเว็บ' },
+  'admin.demo@rsu.ac.th': { email: 'admin.demo@rsu.ac.th', name: 'ผู้ดูแล ระบบ', type: 'rsu_staff', rsuId: 'S90002', via: 'google', booker: null, note: 'ผู้ดูแลระบบ · ทุกหน้า + สิทธิ์ ราคา ดูเว็บในฐานะ' },
   'coach.tan@gmail.com': { email: 'coach.tan@gmail.com', name: 'Coach Tan', type: 'outsider', via: 'password', booker: null, note: 'บุคคลภายนอก · ยังไม่มีบัตร' },
 };
 
@@ -71,12 +75,14 @@ export function saveUser(u) { const extra = store.get('rsu-users') || {}; extra[
 // ?u= on first load is a fallback for browsers that block storage. Demo only: a real session is a secure cookie.
 const sessionEmail = ref(store.get('rsu-session') || new URLSearchParams(location.search).get('u'));
 // With Firebase: the signed-in Google account's Firestore profile. Demo: the picked demo account.
+// Demo: who is staff or admin (the admin page edits this list). Live site: the Firestore roles collection.
+export const demoRoles = ref(store.get('rsu-roles') || { 'staff.demo@rsu.ac.th': { role: 'staff', addedBy: 'demo' }, 'admin.demo@rsu.ac.th': { role: 'admin', addedBy: 'demo' } });
 const realUser = computed(() => firebaseEnabled ? cloud.profile : (usersVersion.value, sessionEmail.value && allUsers()[sessionEmail.value]) || null);
 
 /* "View as": admins preview the site as another kind of member. Display only: Firestore still checks the real
    account, so e.g. booking as a pretend professor works only if the real account is one. */
 export const VIEW_AS = { rsu_student: 'นักศึกษา RSU', professor: 'อาจารย์ (จองยิมได้)', outsider: 'บุคคลภายนอก' };
-export const canViewAs = computed(() => firebaseEnabled && cloud.role === 'admin');
+export const canViewAs = computed(() => cloud.role === 'admin');
 export const viewAs = ref(store.get('rsu-view-as'));
 export function setViewAs(v) { if (v) store.set('rsu-view-as', v); else store.del('rsu-view-as'); viewAs.value = v || null; }
 export const asRole = (u, r) => r === 'professor'
@@ -85,6 +91,9 @@ export const asRole = (u, r) => r === 'professor'
 console.assert(asRole({ type: 'rsu_staff', booker: { kind: 'professor' } }, 'outsider').booker === null && asRole({ type: 'outsider' }, 'professor').type === 'rsu_staff' && asRole({ type: 'outsider' }, 'professor').booker.status === 'active', 'asRole');
 export const viewingAs = computed(() => canViewAs.value && VIEW_AS[viewAs.value] ? viewAs.value : null);
 export const currentUser = computed(() => realUser.value && viewingAs.value ? asRole(realUser.value, viewingAs.value) : realUser.value);
+// demo: the signed-in demo account's role fills cloud.role/staff, so the staff pages and guards behave like the live site
+// (sync, so the router guard right after signIn already sees it)
+if (!firebaseEnabled) watchEffect(() => { cloud.role = demoRoles.value[realUser.value?.email]?.role ?? null; cloud.staff = !!cloud.role; }, { flush: 'sync' });
 export function signIn(email) { store.set('rsu-session', email); sessionEmail.value = email; }
 export function signOut() { setViewAs(null); store.del('rsu-session'); sessionEmail.value = null; googleSignOut().catch(() => {}); }
 

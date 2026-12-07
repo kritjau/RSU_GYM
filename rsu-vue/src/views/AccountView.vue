@@ -1,6 +1,6 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import MemberEditDialog from '../components/MemberEditDialog.vue';
 import { firebaseEnabled } from '../lib/firebase.js';
 import { cloud, cloudState, requestProfessorAccess } from '../lib/cloud.js';
@@ -70,7 +70,9 @@ function logout() { signOut(); router.push('/'); }
 const edit = ref(null);
 
 // one tab at a time so the dashboard isn't one long page; alerts above the tabs stay visible
-const tab = ref('pass');
+// the open tab lives in ?tab= so other pages can link straight to it and reload keeps it
+const route = useRoute();
+const tab = computed({ get: () => tabs.value.some(t => t.k === route.query.tab) ? route.query.tab : 'pass', set: k => router.replace({ query: k === 'pass' ? {} : { tab: k } }) });
 const tabs = computed(() => [
   { k: 'pass', label: 'บัตรและ QR' },
   { k: 'history', label: 'ประวัติ' },
